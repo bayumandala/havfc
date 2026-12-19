@@ -16,18 +16,17 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
+  static const _pages = [
+    HomeScreen(),
+    MatchesScreen(),
+    VenuesScreen(),
+    ProfileScreen(),
+  ];
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        children: const [
-          HomeScreen(),
-          MatchesScreen(),
-          VenuesScreen(),
-          ProfileScreen(),
-        ],
-      ),
+      body: _pages[_index],
       bottomNavigationBar: SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
