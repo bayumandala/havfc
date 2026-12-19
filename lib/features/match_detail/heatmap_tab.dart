@@ -54,7 +54,8 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
     if (cache.points.isEmpty) return false;
     try {
       final h = PitchCalibrator.homographyFor(
-          VenueCorners.fromVenue(venue).corners);
+        VenueCorners.fromVenue(venue).corners,
+      );
       if (h == null) return false;
       final step = math.max(1, cache.points.length ~/ 200);
       var inside = 0, total = 0;
@@ -96,8 +97,9 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
       for (final p in _plot) [p.latitude, p.longitude],
     ];
     if (PitchCalibrator.homographyFor(cornersLatLon) == null) {
-      setState(() =>
-          _error = 'Titik sudut tidak valid (segaris). Ulangi plot 4 titik.');
+      setState(
+        () => _error = 'Titik sudut tidak valid (segaris). Ulangi plot 4 titik.',
+      );
       return;
     }
     setState(() {
@@ -139,10 +141,11 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
         _plot.clear();
         _name.clear();
       });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content:
-            Text('Venue "$name" disimpan dan dipasang ke match ini.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Venue "$name" disimpan dan dipasang ke match ini.'),
+        ),
+      );
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -157,13 +160,16 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
   Widget build(BuildContext context) {
     final cache = widget.cache;
     if (!widget.cacheLoaded) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: CircularProgressIndicator(color: HavColors.ink),
+      );
     }
     if (cache == null || cache.points.isEmpty) {
       return const EmptyState(
-        icon: Icons.route_outlined,
+        icon: Icons.route_rounded,
         title: 'Data pergerakan tidak tersedia',
-        message: 'Cache track match ini tidak ditemukan. Impor ulang file .FIT/.GPX.',
+        message:
+            'Cache track match ini tidak ditemukan. Impor ulang file .FIT/.GPX.',
       );
     }
     final venue = widget.venue;
@@ -176,58 +182,104 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
 
   Widget _buildHeatmap(BuildContext context, TrackCache cache, Venue venue) {
     final theme = Theme.of(context);
+    final format = pitchFormatFromCode(venue.format);
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        Text('Venue: ${venue.name}', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        AspectRatio(
-          aspectRatio: 105 / 68,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: CustomPaint(
-              painter: PitchHeatmapPainter(
-                grid: cache.kde,
-                cols: cache.kdeCols,
-                rows: cache.kdeRows,
-              ),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        HavCard(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                  'Densitas KDE (Gaussian \u03C3 = ${Defaults.kdeSigmaCells} sel)',
-                  style: theme.textTheme.bodySmall),
-              const SizedBox(height: 8),
-              Container(
-                height: 10,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  gradient: const LinearGradient(
-                    colors: [
-                      HavColors.heatLow,
-                      HavColors.heatMid,
-                      HavColors.heatHigh,
-                      HavColors.heatPeak,
+        StaggerItem(
+          index: 0,
+          child: HavCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                const HavIconBadge(
+                  icon: Icons.stadium_rounded,
+                  size: 36,
+                  iconSize: 18,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        venue.name,
+                        style: theme.textTheme.titleSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '${venue.lengthM.round()}×${venue.widthM.round()} m',
+                        style: theme.textTheme.labelSmall,
+                      ),
                     ],
                   ),
                 ),
+                HavCountPill(format.label),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        StaggerItem(
+          index: 1,
+          child: RepaintBoundary(
+            child: HavCard(
+              padding: const EdgeInsets.all(8),
+              child: AspectRatio(
+                aspectRatio: 105 / 68,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: CustomPaint(
+                    painter: PitchHeatmapPainter(
+                      grid: cache.kde,
+                      cols: cache.kdeCols,
+                      rows: cache.kdeRows,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
               ),
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Rendah', style: theme.textTheme.labelSmall),
-                  Text('Tinggi', style: theme.textTheme.labelSmall),
-                ],
-              ),
-            ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        StaggerItem(
+          index: 2,
+          child: HavCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Densitas KDE (Gaussian σ = ${Defaults.kdeSigmaCells} sel)',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  height: 10,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    gradient: const LinearGradient(
+                      colors: [
+                        HavColors.heatLow,
+                        HavColors.heatMid,
+                        HavColors.heatHigh,
+                        HavColors.heatPeak,
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Rendah', style: theme.textTheme.labelSmall),
+                    Text('Tinggi', style: theme.textTheme.labelSmall),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -236,248 +288,284 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
 
   Widget _buildPlotView(BuildContext context, TrackCache cache, Venue? venue) {
     final theme = Theme.of(context);
-    final geo = [
-      for (final p in cache.points) LatLng(p.lat, p.lon),
-    ];
+    final geo = [for (final p in cache.points) LatLng(p.lat, p.lon)];
     final bounds = LatLngBounds.fromPoints(geo);
     final circleStep = math.max(1, geo.length ~/ 150);
     final complete = _plot.length == 4;
     final nextIdx = _plot.length;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        HavCard(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.map_outlined, color: HavColors.sage),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      venue == null
-                          ? 'Venue belum terpasang'
-                          : 'Venue "${venue.name}" tidak cocok dengan rute ini',
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Titik pergerakan match langsung ditampilkan di citra satelit. '
-                      'Ketuk peta 4 kali untuk menandai sudut lapangan berurutan: '
-                      'TL (kiri atas), TR (kanan atas), BR (kanan bawah), BL (kiri bawah), lalu simpan.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: SizedBox(
-            height: 360,
-            child: Stack(
+        StaggerItem(
+          index: 0,
+          child: HavCard(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FlutterMap(
-                  options: MapOptions(
-                    initialCameraFit: CameraFit.bounds(
-                      bounds: bounds,
-                      padding: const EdgeInsets.all(36),
-                      maxZoom: 19,
-                    ),
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                    ),
-                    onTap: (_, point) => _onMapTap(point),
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate: Defaults.satelliteTileUrl,
-                      userAgentPackageName: 'com.havlabs.havfc',
-                    ),
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(
-                          points: geo,
-                          strokeWidth: 3.5,
-                          color: HavColors.heatHigh.withValues(alpha: 0.9),
-                        ),
-                        if (_plot.length >= 2)
-                          Polyline(
-                            points: complete ? [..._plot, _plot.first] : _plot,
-                            strokeWidth: 3,
-                            color: HavColors.background,
-                            borderColor: HavColors.ink,
-                            borderStrokeWidth: 1.5,
-                          ),
-                      ],
-                    ),
-                    CircleLayer(
-                      circles: [
-                        for (var i = 0; i < geo.length; i += circleStep)
-                          CircleMarker(
-                            point: geo[i],
-                            radius: 3,
-                            color: HavColors.ink,
-                            borderColor: HavColors.background,
-                            borderStrokeWidth: 1,
-                          ),
-                      ],
-                    ),
-                    MarkerLayer(
-                      markers: [
-                        for (var i = 0; i < _plot.length; i++)
-                          Marker(
-                            point: _plot[i],
-                            width: 34,
-                            height: 34,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: HavColors.ink,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                    color: HavColors.background, width: 2),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                _cornerLabels[i],
-                                style: const TextStyle(
-                                  color: HavColors.background,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
+                const HavIconBadge(
+                  icon: Icons.map_rounded,
+                  size: 38,
+                  iconSize: 19,
+                  radius: 12,
                 ),
-                Positioned(
-                  left: 8,
-                  top: 8,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: HavColors.ink.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      complete
-                          ? '4 sudut lengkap — siap disimpan'
-                          : 'Ketuk: ${_cornerLabels[nextIdx]} (${_cornerNames[nextIdx]})',
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(color: HavColors.background),
-                    ),
-                  ),
-                ),
-                const Positioned(
-                  right: 8,
-                  bottom: 6,
-                  child: Text(
-                    '© Google — citra satelit',
-                    style: TextStyle(
-                      fontSize: 9,
-                      color: Colors.white,
-                      shadows: [Shadow(color: Colors.black, blurRadius: 3)],
-                    ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        venue == null
+                            ? 'Venue belum terpasang'
+                            : 'Venue "${venue.name}" tidak cocok',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Ketuk peta 4 kali berurutan: TL (kiri atas), TR (kanan atas), BR (kanan bawah), BL (kiri bawah), lalu simpan.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            _legendDot(HavColors.ink, 'Titik pergerakan'),
-            const SizedBox(width: 14),
-            _legendLine(HavColors.heatHigh, 'Rute'),
-          ],
-        ),
         const SizedBox(height: 12),
-        HavCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Simpan Venue Baru', style: theme.textTheme.titleMedium),
-              const SizedBox(height: 4),
-              Text('Titik terplot: ${_plot.length}/4', style: theme.textTheme.bodySmall),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _name,
-                decoration: const InputDecoration(
-                    labelText: 'Nama lapangan (mis. Lapangan Merdeka)'),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<PitchFormat>(
-                initialValue: _format,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Format lapangan'),
-                items: [
-                  for (final f in PitchFormat.values)
-                    DropdownMenuItem(value: f, child: Text(f.label)),
-                ],
-                onChanged: _saving
-                    ? null
-                    : (f) {
-                        if (f != null) setState(() => _format = f);
-                      },
-              ),
-              const SizedBox(height: 6),
-              Row(
+        StaggerItem(
+          index: 1,
+          child: HavCard(
+            padding: EdgeInsets.zero,
+            child: SizedBox(
+              height: 360,
+              child: Stack(
                 children: [
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: _plot.isEmpty || _saving
-                          ? null
-                          : () => setState(() => _plot.removeLast()),
-                      icon: const Icon(Icons.undo, size: 16),
-                      label: const Text('Hapus titik'),
+                  FlutterMap(
+                    options: MapOptions(
+                      initialCameraFit: CameraFit.bounds(
+                        bounds: bounds,
+                        padding: const EdgeInsets.all(36),
+                        maxZoom: 19,
+                      ),
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                      ),
+                      onTap: (_, point) => _onMapTap(point),
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate: Defaults.satelliteTileUrl,
+                        userAgentPackageName: 'com.havlabs.havfc',
+                      ),
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: geo,
+                            strokeWidth: 3.5,
+                            color: HavColors.heatHigh.withValues(alpha: 0.9),
+                          ),
+                          if (_plot.length >= 2)
+                            Polyline(
+                              points: complete ? [..._plot, _plot.first] : _plot,
+                              strokeWidth: 3,
+                              color: HavColors.background,
+                              borderColor: HavColors.ink,
+                              borderStrokeWidth: 1.5,
+                            ),
+                        ],
+                      ),
+                      CircleLayer(
+                        circles: [
+                          for (var i = 0; i < geo.length; i += circleStep)
+                            CircleMarker(
+                              point: geo[i],
+                              radius: 3,
+                              color: HavColors.ink,
+                              borderColor: HavColors.background,
+                              borderStrokeWidth: 1,
+                            ),
+                        ],
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          for (var i = 0; i < _plot.length; i++)
+                            Marker(
+                              point: _plot[i],
+                              width: 34,
+                              height: 34,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: HavColors.ink,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: HavColors.background,
+                                    width: 2,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  _cornerLabels[i],
+                                  style: const TextStyle(
+                                    color: HavColors.background,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    left: 10,
+                    top: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: HavColors.ink.withValues(alpha: 0.88),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        complete
+                            ? '4/4 sudut lengkap — siap disimpan'
+                            : 'Ketuk: ${_cornerLabels[nextIdx]} (${_cornerNames[nextIdx]})',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: HavColors.background,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: _plot.isEmpty || _saving
-                          ? null
-                          : () => setState(() => _plot.clear()),
-                      icon: const Icon(Icons.refresh, size: 16),
-                      label: const Text('Ulangi'),
+                  const Positioned(
+                    right: 8,
+                    bottom: 6,
+                    child: Text(
+                      '© Google — citra satelit',
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: Colors.white,
+                        shadows: [Shadow(color: Colors.black, blurRadius: 3)],
+                      ),
                     ),
                   ),
                 ],
               ),
-              if (_error != null) ...[
-                const SizedBox(height: 6),
-                Text(_error!,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: HavColors.heatPeak)),
-              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        StaggerItem(
+          index: 2,
+          child: Row(
+            children: [
+              _legendDot(HavColors.ink, 'Titik pergerakan'),
+              const SizedBox(width: 14),
+              _legendLine(HavColors.heatHigh, 'Rute'),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: complete && !_saving ? _save : null,
-            icon: _saving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.check),
-            label: const Text('Simpan Venue & Pasang ke Match'),
+        const SizedBox(height: 16),
+        StaggerItem(
+          index: 3,
+          child: HavCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Simpan Venue Baru',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    HavCountPill('${_plot.length}/4 sudut'),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _name,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama lapangan (mis. Lapangan Merdeka)',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<PitchFormat>(
+                  initialValue: _format,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Format lapangan',
+                  ),
+                  items: [
+                    for (final f in PitchFormat.values)
+                      DropdownMenuItem(value: f, child: Text(f.label)),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (f) {
+                          if (f != null) setState(() => _format = f);
+                        },
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton.icon(
+                        onPressed: _plot.isEmpty || _saving
+                            ? null
+                            : () => setState(() => _plot.removeLast()),
+                        icon: const Icon(Icons.undo_rounded, size: 16),
+                        label: const Text('Hapus titik'),
+                      ),
+                    ),
+                    Expanded(
+                      child: TextButton.icon(
+                        onPressed: _plot.isEmpty || _saving
+                            ? null
+                            : () => setState(() => _plot.clear()),
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: const Text('Ulangi'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  HavNoticeBanner(message: _error!, isError: true),
+                ],
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
+        StaggerItem(
+          index: 4,
+          child: SizedBox(
+            width: double.infinity,
+            child: BouncyTap(
+              pressedScale: 0.97,
+              child: FilledButton.icon(
+                onPressed: complete && !_saving ? _save : null,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: HavColors.background,
+                        ),
+                      )
+                    : const Icon(Icons.check_rounded),
+                label: const Text('Simpan Venue & Pasang ke Match'),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -501,7 +589,14 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 16, height: 3, color: color),
+        Container(
+          width: 16,
+          height: 3,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
         const SizedBox(width: 6),
         Text(label, style: Theme.of(context).textTheme.labelSmall),
       ],

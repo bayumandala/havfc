@@ -20,153 +20,183 @@ class MatchTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final local = match.playedAt.toLocal();
-    final meta = [
-      if (match.scoreFor != 0 || match.scoreAgainst != 0)
-        '${match.scoreFor}–${match.scoreAgainst}',
-      if (match.position.isNotEmpty) match.position,
-      ?venueName,
-    ].join(' • ');
+    final hasScore = match.scoreFor > 0 || match.scoreAgainst > 0;
+    var resultBg = HavColors.sage.withValues(alpha: 0.2);
+    var resultText = HavColors.ink;
+    var resultTitle = 'MATCH';
 
-    return HavCard(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: HavColors.sage.withValues(alpha: 0.24),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+    if (hasScore) {
+      if (match.scoreFor > match.scoreAgainst) {
+        resultBg = const Color(0xFFD1E7DD);
+        resultText = const Color(0xFF0F5132);
+        resultTitle = 'MENANG';
+      } else if (match.scoreFor < match.scoreAgainst) {
+        resultBg = const Color(0xFFF8D7DA);
+        resultText = const Color(0xFF842029);
+        resultTitle = 'KALAH';
+      } else {
+        resultBg = const Color(0xFFFFF3CD);
+        resultText = const Color(0xFF664D03);
+        resultTitle = 'SERI';
+      }
+    }
+
+    return BouncyTap(
+      pressedScale: 0.97,
+      child: HavCard(
+        padding: EdgeInsets.zero,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      '${local.day}',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontFamily: 'Plus Jakarta Sans',
-                        height: 1,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      fmtShortDate(local).split(' ')[1].toUpperCase(),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.4,
+                      decoration: BoxDecoration(
+                        color: resultBg,
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            match.title,
-                            style: theme.textTheme.titleMedium,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                      child: Text(
+                        resultTitle,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: resultText,
                         ),
-                        if (match.rating != null) ...[
-                          const SizedBox(width: 8),
-                          _ratingPill(theme, match.rating!),
-                        ],
-                      ],
+                      ),
                     ),
-                    if (meta.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        meta,
-                        style: theme.textTheme.bodySmall,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        match.title.isEmpty ? 'Pertandingan' : match.title,
+                        style: theme.textTheme.titleMedium,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                    ],
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        _metricChip(
-                          theme,
-                          Icons.route,
-                          fmtKm(match.totalDistanceM),
-                        ),
-                        _metricChip(
-                          theme,
-                          Icons.speed,
-                          fmtSpeedKmh(match.topSpeedKmh),
-                        ),
-                        _metricChip(
-                          theme,
-                          Icons.timer_outlined,
-                          fmtMpm(match.workRateMpm),
-                        ),
-                      ],
+                    ),
+                    const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 14,
+                      color: HavColors.inkSecondary,
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(Icons.chevron_right, color: HavColors.inkSecondary),
-            ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.calendar_today_rounded,
+                      size: 13,
+                      color: HavColors.inkSecondary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      fmtDate(match.playedAt),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    if (venueName != null) ...[
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '•  $venueName',
+                          style: theme.textTheme.bodySmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(height: 1),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    Expanded(
+                      child: _miniStat(
+                        theme,
+                        label: 'Jarak',
+                        value: fmtKm(match.totalDistanceM),
+                        icon: Icons.directions_run_rounded,
+                      ),
+                    ),
+                    Expanded(
+                      child: _miniStat(
+                        theme,
+                        label: 'Top Speed',
+                        value: fmtSpeedKmh(match.topSpeedKmh),
+                        icon: Icons.speed_rounded,
+                      ),
+                    ),
+                    Expanded(
+                      child: _miniStat(
+                        theme,
+                        label: 'Sprint',
+                        value: '${match.sprintCount}x',
+                        icon: Icons.bolt_rounded,
+                      ),
+                    ),
+                    Expanded(
+                      child: _miniStat(
+                        theme,
+                        label: 'Work Rate',
+                        value: fmtMpm(match.workRateMpm),
+                        icon: Icons.timer_outlined,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _ratingPill(ThemeData theme, double rating) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: HavColors.sage.withValues(alpha: 0.24),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.star_rounded, size: 13, color: HavColors.ink),
-          const SizedBox(width: 2),
-          Text(
-            rating.toStringAsFixed(1),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: HavColors.ink,
-              fontWeight: FontWeight.w600,
+  Widget _miniStat(
+    ThemeData theme, {
+    required String label,
+    required String value,
+    required IconData icon,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 13, color: HavColors.sage),
+                const SizedBox(width: 4),
+                Text(label, style: theme.textTheme.labelSmall),
+              ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _metricChip(ThemeData theme, IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: HavColors.background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: HavColors.inkSecondary),
-          const SizedBox(width: 4),
-          Text(label, style: theme.textTheme.labelSmall),
-        ],
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: const TextStyle(
+                fontFamily: 'Plus Jakarta Sans',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: HavColors.ink,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
