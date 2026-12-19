@@ -1,0 +1,66 @@
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+
+part 'database.g.dart';
+
+@DataClassName('Venue')
+class Venues extends Table {
+  TextColumn get id => text()();
+  TextColumn get userId => text().withDefault(const Constant('local'))();
+  TextColumn get name => text()();
+  TextColumn get format => text()();
+  RealColumn get lengthM => real()();
+  RealColumn get widthM => real()();
+
+  /// JSON: [[lat, lon] x4] in order TL, TR, BR, BL.
+  TextColumn get cornersJson => text()();
+  RealColumn get centerLat => real()();
+  RealColumn get centerLon => real()();
+  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('Match')
+class Matches extends Table {
+  TextColumn get id => text()();
+  TextColumn get userId => text().withDefault(const Constant('local'))();
+  TextColumn get venueId => text().nullable()();
+  DateTimeColumn get playedAt => dateTime()();
+  TextColumn get title => text()();
+  TextColumn get position => text().withDefault(const Constant(''))();
+  IntColumn get scoreFor => integer().withDefault(const Constant(0))();
+  IntColumn get scoreAgainst => integer().withDefault(const Constant(0))();
+  IntColumn get goals => integer().withDefault(const Constant(0))();
+  IntColumn get assists => integer().withDefault(const Constant(0))();
+  RealColumn get rating => real().nullable()();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+  IntColumn get durationSec => integer().withDefault(const Constant(0))();
+  TextColumn get halfSplitJson => text().nullable()();
+  RealColumn get totalDistanceM => real().withDefault(const Constant(0))();
+  RealColumn get topSpeedKmh => real().withDefault(const Constant(0))();
+  IntColumn get sprintCount => integer().withDefault(const Constant(0))();
+  IntColumn get avgHr => integer().nullable()();
+  IntColumn get maxHr => integer().nullable()();
+  RealColumn get workRateMpm => real().withDefault(const Constant(0))();
+  TextColumn get metricsJson => text().withDefault(const Constant('{}'))();
+  TextColumn get rawFilePath => text().nullable()();
+  TextColumn get syncStatus =>
+      text().withDefault(const Constant('pending_upload'))();
+  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [Venues, Matches])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase([QueryExecutor? executor])
+      : super(executor ?? driftDatabase(name: 'havfc'));
+
+  @override
+  int get schemaVersion => 1;
+}

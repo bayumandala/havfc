@@ -1,0 +1,510 @@
+import 'dart:math' as math;
+
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/constants/defaults.dart';
+import '../../core/constants/palette.dart';
+import '../../core/theme/widgets.dart';
+import '../../data/local/database.dart';
+import '../../data/local/match_store.dart';
+import '../../domain/services/pitch_calibrator.dart';
+import '../../providers.dart';
+import 'pitch_painters.dart';
+
+const _cornerLabels = ['TL', 'TR', 'BR', 'BL'];
+const _cornerNames = ['kiri atas', 'kanan atas', 'kanan bawah', 'kiri bawah'];
+
+class MatchHeatmapTab extends ConsumerStatefulWidget {
+  final Match match;
+  final Venue? venue;
+  final TrackCache? cache;
+  final bool cacheLoaded;
+  final Future<void> Function() onReloadCache;
+
+  const MatchHeatmapTab({
+    super.key,
+    required this.match,
+    required this.venue,
+    required this.cache,
+    required this.cacheLoaded,
+    required this.onReloadCache,
+  });
+
+  @override
+  ConsumerState<MatchHeatmapTab> createState() => _MatchHeatmapTabState();
+}
+
+class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
+  final _name = TextEditingController();
+  final List<LatLng> _plot = [];
+  PitchFormat _format = PitchFormat.elevenV11;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  bool _venueMatches(Venue venue, TrackCache cache) {
+    if (cache.points.isEmpty) return false;
+    try {
+      final h = PitchCalibrator.homographyFor(
+          VenueCorners.fromVenue(venue).corners);
+      if (h == null) return false;
+      final step = math.max(1, cache.points.length ~/ 200);
+      var inside = 0, total = 0;
+      for (var i = 0; i < cache.points.length; i += step) {
+        final p = cache.points[i];
+        total++;
+        final uv = h.apply(p.lon, p.lat);
+        if (uv != null &&
+            uv[0] >= -0.05 &&
+            uv[0] <= 1.05 &&
+            uv[1] >= -0.05 &&
+            uv[1] <= 1.05) {
+          inside++;
+        }
+      }
+      return total > 0 && inside / total >= 0.5;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _onMapTap(LatLng point) {
+    if (_plot.length >= 4 || _saving) return;
+    setState(() {
+      _plot.add(point);
+      _error = null;
+    });
+  }
+
+  Future<void> _save() async {
+    final cache = widget.cache;
+    if (cache == null || _plot.length != 4) return;
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Nama venue wajib diisi.');
+      return;
+    }
+    final cornersLatLon = [
+      for (final p in _plot) [p.latitude, p.longitude],
+    ];
+    if (PitchCalibrator.homographyFor(cornersLatLon) == null) {
+      setState(() =>
+          _error = 'Titik sudut tidak valid (segaris). Ulangi plot 4 titik.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final repo = ref.read(repositoryProvider);
+      final id = await repo.saveVenue(
+        name: name,
+        format: _format.code,
+        lengthM: _format.lengthM,
+        widthM: _format.widthM,
+        corners: VenueCorners(cornersLatLon),
+      );
+      final venues = await repo.allVenues();
+      Venue? saved;
+      for (final v in venues) {
+        if (v.id == id) {
+          saved = v;
+          break;
+        }
+      }
+      if (saved == null) throw StateError('Venue gagal disimpan.');
+      final maxT = cache.points.isNotEmpty
+          ? cache.points.last.t
+          : math.max(1.0, widget.match.durationSec.toDouble());
+      await repo.recomputeMatch(
+        widget.match,
+        cache,
+        saved,
+        splits: splitForMatch(widget.match, maxT),
+        config: ref.read(settingsProvider).analytics,
+      );
+      await widget.onReloadCache();
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _plot.clear();
+        _name.clear();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:
+            Text('Venue "$name" disimpan dan dipasang ke match ini.'),
+      ));
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Gagal menyimpan venue: $e';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cache = widget.cache;
+    if (!widget.cacheLoaded) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (cache == null || cache.points.isEmpty) {
+      return const EmptyState(
+        icon: Icons.route_outlined,
+        title: 'Data pergerakan tidak tersedia',
+        message: 'Cache track match ini tidak ditemukan. Impor ulang file .FIT/.GPX.',
+      );
+    }
+    final venue = widget.venue;
+    final matched = venue != null && _venueMatches(venue, cache);
+    if (matched && cache.kde.any((v) => v > 0)) {
+      return _buildHeatmap(context, cache, venue);
+    }
+    return _buildPlotView(context, cache, venue);
+  }
+
+  Widget _buildHeatmap(BuildContext context, TrackCache cache, Venue venue) {
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('Venue: ${venue.name}', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        AspectRatio(
+          aspectRatio: 105 / 68,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: CustomPaint(
+              painter: PitchHeatmapPainter(
+                grid: cache.kde,
+                cols: cache.kdeCols,
+                rows: cache.kdeRows,
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        HavCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                  'Densitas KDE (Gaussian \u03C3 = ${Defaults.kdeSigmaCells} sel)',
+                  style: theme.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              Container(
+                height: 10,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  gradient: const LinearGradient(
+                    colors: [
+                      HavColors.heatLow,
+                      HavColors.heatMid,
+                      HavColors.heatHigh,
+                      HavColors.heatPeak,
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Rendah', style: theme.textTheme.labelSmall),
+                  Text('Tinggi', style: theme.textTheme.labelSmall),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPlotView(BuildContext context, TrackCache cache, Venue? venue) {
+    final theme = Theme.of(context);
+    final geo = [
+      for (final p in cache.points) LatLng(p.lat, p.lon),
+    ];
+    final bounds = LatLngBounds.fromPoints(geo);
+    final circleStep = math.max(1, geo.length ~/ 150);
+    final complete = _plot.length == 4;
+    final nextIdx = _plot.length;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        HavCard(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.map_outlined, color: HavColors.sage),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      venue == null
+                          ? 'Venue belum terpasang'
+                          : 'Venue "${venue.name}" tidak cocok dengan rute ini',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Titik pergerakan match langsung ditampilkan di citra satelit. '
+                      'Ketuk peta 4 kali untuk menandai sudut lapangan berurutan: '
+                      'TL (kiri atas), TR (kanan atas), BR (kanan bawah), BL (kiri bawah), lalu simpan.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(
+            height: 360,
+            child: Stack(
+              children: [
+                FlutterMap(
+                  options: MapOptions(
+                    initialCameraFit: CameraFit.bounds(
+                      bounds: bounds,
+                      padding: const EdgeInsets.all(36),
+                      maxZoom: 19,
+                    ),
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                    ),
+                    onTap: (_, point) => _onMapTap(point),
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate: Defaults.satelliteTileUrl,
+                      userAgentPackageName: 'com.havlabs.havfc',
+                    ),
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: geo,
+                          strokeWidth: 3.5,
+                          color: HavColors.heatHigh.withValues(alpha: 0.9),
+                        ),
+                        if (_plot.length >= 2)
+                          Polyline(
+                            points: complete ? [..._plot, _plot.first] : _plot,
+                            strokeWidth: 3,
+                            color: HavColors.background,
+                            borderColor: HavColors.ink,
+                            borderStrokeWidth: 1.5,
+                          ),
+                      ],
+                    ),
+                    CircleLayer(
+                      circles: [
+                        for (var i = 0; i < geo.length; i += circleStep)
+                          CircleMarker(
+                            point: geo[i],
+                            radius: 3,
+                            color: HavColors.ink,
+                            borderColor: HavColors.background,
+                            borderStrokeWidth: 1,
+                          ),
+                      ],
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        for (var i = 0; i < _plot.length; i++)
+                          Marker(
+                            point: _plot[i],
+                            width: 34,
+                            height: 34,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: HavColors.ink,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                    color: HavColors.background, width: 2),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                _cornerLabels[i],
+                                style: const TextStyle(
+                                  color: HavColors.background,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: HavColors.ink.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      complete
+                          ? '4 sudut lengkap — siap disimpan'
+                          : 'Ketuk: ${_cornerLabels[nextIdx]} (${_cornerNames[nextIdx]})',
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(color: HavColors.background),
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  right: 8,
+                  bottom: 6,
+                  child: Text(
+                    '© Google — citra satelit',
+                    style: TextStyle(
+                      fontSize: 9,
+                      color: Colors.white,
+                      shadows: [Shadow(color: Colors.black, blurRadius: 3)],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            _legendDot(HavColors.ink, 'Titik pergerakan'),
+            const SizedBox(width: 14),
+            _legendLine(HavColors.heatHigh, 'Rute'),
+          ],
+        ),
+        const SizedBox(height: 12),
+        HavCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Simpan Venue Baru', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text('Titik terplot: ${_plot.length}/4', style: theme.textTheme.bodySmall),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _name,
+                decoration: const InputDecoration(
+                    labelText: 'Nama lapangan (mis. Lapangan Merdeka)'),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<PitchFormat>(
+                initialValue: _format,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Format lapangan'),
+                items: [
+                  for (final f in PitchFormat.values)
+                    DropdownMenuItem(value: f, child: Text(f.label)),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (f) {
+                        if (f != null) setState(() => _format = f);
+                      },
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: _plot.isEmpty || _saving
+                          ? null
+                          : () => setState(() => _plot.removeLast()),
+                      icon: const Icon(Icons.undo, size: 16),
+                      label: const Text('Hapus titik'),
+                    ),
+                  ),
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: _plot.isEmpty || _saving
+                          ? null
+                          : () => setState(() => _plot.clear()),
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: const Text('Ulangi'),
+                    ),
+                  ),
+                ],
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 6),
+                Text(_error!,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: HavColors.heatPeak)),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: complete && !_saving ? _save : null,
+            icon: _saving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.check),
+            label: const Text('Simpan Venue & Pasang ke Match'),
+          ),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  Widget _legendDot(Color color, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(label, style: Theme.of(context).textTheme.labelSmall),
+      ],
+    );
+  }
+
+  Widget _legendLine(Color color, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 16, height: 3, color: color),
+        const SizedBox(width: 6),
+        Text(label, style: Theme.of(context).textTheme.labelSmall),
+      ],
+    );
+  }
+}
