@@ -142,9 +142,9 @@ class AppTheme {
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: HavColors.ink,
         foregroundColor: HavColors.background,
-        elevation: 3,
-        focusElevation: 4,
-        highlightElevation: 4,
+        elevation: 0,
+        focusElevation: 0,
+        highlightElevation: 0,
         shape: StadiumBorder(),
       ),
       dialogTheme: DialogThemeData(

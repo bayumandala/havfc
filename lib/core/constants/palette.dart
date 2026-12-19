@@ -9,6 +9,7 @@ class HavColors {
   static const ink = Color(0xFF1E252E); // Deep Charcoal
   static const inkSecondary = Color(0xFF646E7A); // Muted Slate
   static const sage = Color(0xFF8FB28B); // Accent / Pitch Base
+  static const positiveInk = Color(0xFF2F5D3A); // Accessible pitch green text
   static const pitchLine = Color(0xD9F7F5F0); // Lines at 85% opacity
 
   // Heatmap gradient stops.

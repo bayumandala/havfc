@@ -46,4 +46,33 @@ void main() {
     );
     expect(bar.value, 1.0);
   });
+
+  testWidgets('HavActionPill handles tap and meets touch target inside EmptyState',
+      (tester) async {
+    var tapped = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(
+        body: EmptyState(
+          icon: Icons.stadium_outlined,
+          title: 'Kosong',
+          message: 'Belum ada data',
+          action: HavActionPill(
+            icon: Icons.add_rounded,
+            label: 'Tambah Venue',
+            onTap: () => tapped++,
+          ),
+        ),
+      ),
+    ));
+
+    final pillFinder = find.byType(HavActionPill);
+    expect(pillFinder, findsOneWidget);
+    expect(find.text('Tambah Venue'), findsOneWidget);
+    expect(tester.getSize(pillFinder).height, greaterThanOrEqualTo(44));
+
+    await tester.tap(pillFinder);
+    await tester.pumpAndSettle();
+    expect(tapped, 1);
+  });
 }
