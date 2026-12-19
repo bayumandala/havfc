@@ -1,7 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:ui' as ui;
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/defaults.dart';
 import '../../core/constants/palette.dart';
@@ -11,6 +13,7 @@ import '../../domain/services/pitch_calibrator.dart';
 import '../../providers.dart';
 
 const _cornerLabels = ['TL', 'TR', 'BR', 'BL'];
+const _cornerHints = ['Kiri atas', 'Kanan atas', 'Kanan bawah', 'Kiri bawah'];
 
 class VenueEditScreen extends ConsumerStatefulWidget {
   final Venue? venue;
@@ -46,12 +49,14 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
     _lat = List.generate(
       4,
       (i) => TextEditingController(
-          text: corners.length > i ? corners[i][0].toString() : ''),
+        text: corners.length > i ? corners[i][0].toString() : '',
+      ),
     );
     _lon = List.generate(
       4,
       (i) => TextEditingController(
-          text: corners.length > i ? corners[i][1].toString() : ''),
+        text: corners.length > i ? corners[i][1].toString() : '',
+      ),
     );
   }
 
@@ -86,8 +91,9 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
       return;
     }
     if (pts == null) {
-      setState(() =>
-          _error = 'Isi 4 koordinat sudut (lat, lon) dengan angka valid.');
+      setState(
+        () => _error = 'Isi 4 koordinat sudut (lat, lon) dengan angka valid.',
+      );
       return;
     }
     setState(() {
@@ -121,174 +127,340 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final corners = _parsedCorners();
+    final isEdit = widget.venue != null;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.venue == null ? 'Tambah Venue' : 'Edit Venue'),
+        title: Text(isEdit ? 'Edit Venue' : 'Tambah Venue'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          HavCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: _name,
-                  decoration: const InputDecoration(
-                      labelText: 'Nama lapangan (mis. Lapangan Merdeka)'),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<PitchFormat>(
-                  initialValue: _format,
-                  decoration: const InputDecoration(labelText: 'Format lapangan'),
-                  items: [
-                    for (final f in PitchFormat.values)
-                      DropdownMenuItem(value: f, child: Text(f.label)),
-                  ],
-                  onChanged: (f) {
-                    if (f != null) setState(() => _format = f);
-                  },
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Dimensi: ${_format.lengthM.round()} × ${_format.widthM.round()} m',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
+      body: HavPageBody(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            const StaggerItem(
+              index: 0,
+              child: SectionHeader('Informasi Lapangan'),
             ),
-          ),
-          const SizedBox(height: 16),
-          const SectionHeader('Kalibrasi 4 Sudut Lapangan'),
-          HavCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Isi koordinat GPS tiap sudut (urutan TL, TR, BR, BL — bisa disalin dari Google Maps dengan menekan lama titik).',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 12),
-                for (var i = 0; i < 4; i++) ...[
-                  Text('Sudut ${_cornerLabels[i]}',
-                      style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _lat[i],
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true, signed: true),
-                          decoration:
-                              const InputDecoration(labelText: 'Latitude'),
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _lon[i],
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true, signed: true),
-                          decoration:
-                              const InputDecoration(labelText: 'Longitude'),
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                ],
-              ],
-            ),
-          ),
-          if (corners != null) ...[
-            const SizedBox(height: 16),
-            const SectionHeader('Pratinjau Peta (Satelit)'),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: SizedBox(
-                height: 240,
-                child: Stack(
+            StaggerItem(
+              index: 1,
+              child: HavCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    FlutterMap(
-                      key: ValueKey(corners
-                          .map((c) =>
-                              '${c.latitude.toStringAsFixed(5)},${c.longitude.toStringAsFixed(5)}')
-                          .join('|')),
-                      options: MapOptions(
-                        initialCenter: LatLng(
-                          corners.fold<double>(0, (a, c) => a + c.latitude) / 4,
-                          corners.fold<double>(0, (a, c) => a + c.longitude) / 4,
-                        ),
-                        initialZoom: 17,
+                    TextField(
+                      controller: _name,
+                      decoration: const InputDecoration(
+                        labelText: 'Nama lapangan (mis. Lapangan Merdeka)',
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Format lapangan',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        TileLayer(
-                          urlTemplate: Defaults.satelliteTileUrl,
-                          userAgentPackageName: 'com.havlabs.havfc',
-                        ),
-                        MarkerLayer(
-                          markers: [
-                            for (var i = 0; i < 4; i++)
-                              Marker(
-                                point: corners[i],
-                                width: 32,
-                                height: 32,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: HavColors.ink,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                        color: HavColors.background, width: 2),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    _cornerLabels[i],
-                                    style: const TextStyle(
-                                      color: HavColors.background,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                        for (final f in PitchFormat.values)
+                          _FormatOptionPill(
+                            format: f,
+                            selected: _format == f,
+                            onTap: () => setState(() => _format = f),
+                          ),
                       ],
                     ),
-                    const Positioned(
-                      right: 6,
-                      bottom: 4,
-                      child: Text(
-                        '© Google — citra satelit',
-                        style: TextStyle(
-                            fontSize: 9, color: Colors.white70),
-                      ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.straighten_rounded,
+                          size: 14,
+                          color: HavColors.inkSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Dimensi standar: ${_format.lengthM.round()} × ${_format.widthM.round()} m',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFeatures: const [
+                              ui.FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ),
+            const SizedBox(height: 22),
+            StaggerItem(
+              index: 2,
+              child: SectionHeader(
+                'Kalibrasi 4 Sudut',
+                trailing: HavCountPill(corners != null ? '4/4 siap' : 'GPS'),
+              ),
+            ),
+            StaggerItem(
+              index: 3,
+              child: HavCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Isi koordinat GPS tiap sudut (urutan TL, TR, BR, BL — bisa disalin dari Google Maps dengan menekan lama titik).',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 14),
+                    for (var i = 0; i < 4; i++) ...[
+                      if (i > 0) const Divider(height: 24),
+                      Row(
+                        children: [
+                          Container(
+                            width: 26,
+                            height: 26,
+                            alignment: Alignment.center,
+                            decoration: const BoxDecoration(
+                              color: HavColors.ink,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              _cornerLabels[i],
+                              style: const TextStyle(
+                                fontFamily: 'Plus Jakarta Sans',
+                                color: HavColors.background,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Sudut ${_cornerHints[i]}',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _lat[i],
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                    signed: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Latitude',
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _lon[i],
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                    signed: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Longitude',
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (corners != null) ...[
+              const SizedBox(height: 22),
+              const StaggerItem(
+                index: 4,
+                child: SectionHeader('Pratinjau Peta Satelit'),
+              ),
+              StaggerItem(
+                index: 5,
+                child: HavCard(
+                  padding: EdgeInsets.zero,
+                  child: SizedBox(
+                    height: 240,
+                    child: Stack(
+                      children: [
+                        FlutterMap(
+                          key: ValueKey(
+                            corners
+                                .map(
+                                  (c) =>
+                                      '${c.latitude.toStringAsFixed(5)},${c.longitude.toStringAsFixed(5)}',
+                                )
+                                .join('|'),
+                          ),
+                          options: MapOptions(
+                            initialCenter: LatLng(
+                              corners.fold<double>(
+                                    0,
+                                    (a, c) => a + c.latitude,
+                                  ) /
+                                  4,
+                              corners.fold<double>(
+                                    0,
+                                    (a, c) => a + c.longitude,
+                                  ) /
+                                  4,
+                            ),
+                            initialZoom: 17,
+                          ),
+                          children: [
+                            TileLayer(
+                              urlTemplate: Defaults.satelliteTileUrl,
+                              userAgentPackageName: 'com.havlabs.havfc',
+                            ),
+                            PolygonLayer(
+                              polygons: [
+                                Polygon(
+                                  points: corners,
+                                  color: HavColors.sage.withValues(alpha: 0.18),
+                                  borderColor: HavColors.background,
+                                  borderStrokeWidth: 2,
+                                ),
+                              ],
+                            ),
+                            MarkerLayer(
+                              markers: [
+                                for (var i = 0; i < 4; i++)
+                                  Marker(
+                                    point: corners[i],
+                                    width: 32,
+                                    height: 32,
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: HavColors.ink,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: HavColors.background,
+                                          width: 2,
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        _cornerLabels[i],
+                                        style: const TextStyle(
+                                          color: HavColors.background,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const Positioned(
+                          right: 8,
+                          bottom: 6,
+                          child: Text(
+                            '© Google — citra satelit',
+                            style: TextStyle(
+                              fontSize: 9,
+                              color: Colors.white,
+                              shadows: [
+                                Shadow(color: Colors.black, blurRadius: 3),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 14),
+              HavNoticeBanner(message: _error!, isError: true),
+            ],
+            const SizedBox(height: 22),
+            StaggerItem(
+              index: 6,
+              child: BouncyTap(
+                pressedScale: 0.97,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: HavColors.background,
+                            ),
+                          )
+                        : const Icon(Icons.check_rounded),
+                    label: Text(_saving ? 'Menyimpan…' : 'Simpan Venue'),
+                  ),
+                ),
+              ),
+            ),
           ],
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(_error!,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: HavColors.heatPeak)),
-          ],
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.check),
-              label: const Text('Simpan Venue'),
+        ),
+      ),
+    );
+  }
+}
+
+class _FormatOptionPill extends StatelessWidget {
+  final PitchFormat format;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _FormatOptionPill({
+    required this.format,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? HavColors.ink : HavColors.background,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: selected ? HavColors.ink : HavColors.border,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Text(
+              format.label,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? HavColors.background : HavColors.inkSecondary,
+              ),
             ),
           ),
-          const SizedBox(height: 16),
-        ],
+        ),
       ),
     );
   }

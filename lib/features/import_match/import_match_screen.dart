@@ -1,8 +1,9 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/palette.dart';
 import '../../core/theme/widgets.dart';
@@ -57,9 +58,7 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
   }
 
   Future<void> _pickFile() async {
-    setState(() {
-      _error = null;
-    });
+    setState(() => _error = null);
     final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['fit', 'gpx'],
@@ -94,7 +93,11 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
         );
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString().replaceFirst('FormatException: ', ''));
+      if (mounted) {
+        setState(
+          () => _error = e.toString().replaceFirst('FormatException: ', ''),
+        );
+      }
     } finally {
       if (mounted) setState(() => _processing = false);
     }
@@ -160,188 +163,288 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
     final p = _processed;
     return Scaffold(
       appBar: AppBar(title: const Text('Import Match')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          HavCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Sumber Telemetri', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 6),
-                Text(
-                  'File .FIT dari Garmin Forerunner 55 (utama) atau .GPX sebagai fallback.',
+      body: HavPageBody(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            StaggerItem(
+              index: 0,
+              child: HavCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const HavIconBadge(
+                          icon: Icons.upload_file_rounded,
+                          size: 40,
+                          iconSize: 20,
+                          radius: 12,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Sumber Telemetri',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              Text(
+                                'File .FIT Garmin Forerunner 55 atau .GPX.',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: BouncyTap(
+                        pressedScale: 0.97,
+                        child: OutlinedButton.icon(
+                          onPressed: _processing ? null : _pickFile,
+                          icon: Icon(
+                            p == null
+                                ? Icons.folder_open_rounded
+                                : Icons.swap_horiz_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            p == null
+                                ? 'Pilih file .FIT / .GPX'
+                                : 'Ganti file (${p.fileName})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      HavNoticeBanner(message: _error!, isError: true),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (_processing) ...[
+              const SizedBox(height: 28),
+              const Center(
+                child: CircularProgressIndicator(color: HavColors.ink),
+              ),
+              const SizedBox(height: 10),
+              Center(
+                child: Text(
+                  'Memproses data di background…',
                   style: theme.textTheme.bodySmall,
                 ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _processing ? null : _pickFile,
-                    icon: const Icon(Icons.upload_file),
-                    label: Text(p == null
-                        ? 'Pilih file .FIT / .GPX'
-                        : 'Ganti file (${p.fileName})'),
+              ),
+            ],
+            if (p != null) ...[
+              const SizedBox(height: 22),
+              const StaggerItem(
+                index: 1,
+                child: SectionHeader('Hasil Analisis'),
+              ),
+              StaggerItem(
+                index: 2,
+                child: _PreviewCard(processed: p),
+              ),
+              const SizedBox(height: 22),
+              StaggerItem(
+                index: 3,
+                child: SectionHeader(
+                  'Metadata Pertandingan',
+                  trailing: HavCountPill(p.sourceFormat.toUpperCase()),
+                ),
+              ),
+              StaggerItem(
+                index: 4,
+                child: HavCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        fmtDate(p.startTime),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontFeatures: const [ui.FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _title,
+                        decoration: const InputDecoration(
+                          labelText: 'Judul match',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _position,
+                        decoration: const InputDecoration(
+                          labelText: 'Posisi bermain (mis. CM, RW, CB)',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _scoreFor,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Skor tim',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _scoreAgainst,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Skor lawan',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _goals,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Gol',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _assists,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Assist',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _rating,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Rating pribadi (1–10, opsional)',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _notes,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'Catatan evaluasi',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                if (_error != null) ...[
-                  const SizedBox(height: 10),
-                  Text(_error!,
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: HavColors.heatPeak)),
-                ],
-              ],
-            ),
-          ),
-          if (_processing) ...[
-            const SizedBox(height: 24),
-            const Center(child: CircularProgressIndicator()),
-            const SizedBox(height: 8),
-            Center(
-              child: Text('Memproses data di background…',
-                  style: theme.textTheme.bodySmall),
-            ),
-          ],
-          if (p != null) ...[
-            const SizedBox(height: 16),
-            _PreviewCard(processed: p),
-            const SizedBox(height: 16),
-            HavCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text('Metadata Pertandingan',
-                            style: theme.textTheme.titleMedium),
-                      ),
-                      Text('${p.sourceFormat.toUpperCase()} • ${fmtDate(p.startTime)}',
-                          style: theme.textTheme.labelSmall),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _title,
-                    decoration: const InputDecoration(labelText: 'Judul match'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _position,
-                    decoration: const InputDecoration(
-                        labelText: 'Posisi bermain (mis. CM, RW, CB)'),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _scoreFor,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Skor tim'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _scoreAgainst,
-                          keyboardType: TextInputType.number,
-                          decoration:
-                              const InputDecoration(labelText: 'Skor lawan'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _goals,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Gol'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _assists,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Assist'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _rating,
-                    keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true),
-                    decoration: const InputDecoration(
-                        labelText: 'Rating pribadi (1–10, opsional)'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _notes,
-                    maxLines: 2,
-                    decoration:
-                        const InputDecoration(labelText: 'Catatan evaluasi'),
-                  ),
-                ],
               ),
-            ),
-            const SizedBox(height: 16),
-            HavCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Split Babak', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Geser untuk mengatur akhir Babak 1 dan mulai Babak 2. '
-                    'Area jeda tidak dihitung dalam work rate.',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
-                  RangeSlider(
-                    values: _splits,
-                    max: _totalDuration,
-                    labels: RangeLabels(
-                      fmtDuration(_splits.start),
-                      fmtDuration(_splits.end),
+              const SizedBox(height: 22),
+              const StaggerItem(
+                index: 5,
+                child: SectionHeader('Split Babak'),
+              ),
+              StaggerItem(
+                index: 6,
+                child: HavCard(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: HavColors.sage,
+                      inactiveTrackColor: HavColors.border,
+                      thumbColor: HavColors.ink,
+                      overlayColor: HavColors.sage.withValues(alpha: 0.2),
                     ),
-                    onChanged: (v) => setState(() {
-                      _splits = RangeValues(
-                        v.start.clamp(0, _totalDuration),
-                        v.end.clamp(v.start, _totalDuration),
-                      );
-                    }),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Geser untuk mengatur akhir Babak 1 dan mulai Babak 2. '
+                          'Area jeda tidak dihitung dalam work rate.',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                        RangeSlider(
+                          values: _splits,
+                          max: _totalDuration,
+                          labels: RangeLabels(
+                            fmtDuration(_splits.start),
+                            fmtDuration(_splits.end),
+                          ),
+                          onChanged: (v) => setState(() {
+                            _splits = RangeValues(
+                              v.start.clamp(0, _totalDuration),
+                              v.end.clamp(v.start, _totalDuration),
+                            );
+                          }),
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Babak 1: 0:00 – ${fmtDuration(_splits.start)}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontFeatures: const [
+                                    ui.FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Babak 2 mulai ${fmtDuration(_splits.end)}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontFeatures: const [
+                                    ui.FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                                textAlign: TextAlign.right,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Babak 1: 0:00 – ${fmtDuration(_splits.start)}',
-                          style: theme.textTheme.bodySmall),
-                      Text(
-                          'Babak 2 mulai ${fmtDuration(_splits.end)}',
-                          style: theme.textTheme.bodySmall),
-                    ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              StaggerItem(
+                index: 7,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: BouncyTap(
+                    pressedScale: 0.97,
+                    child: FilledButton.icon(
+                      onPressed: _processing ? null : _save,
+                      icon: const Icon(Icons.check_rounded),
+                      label: const Text('Simpan Match'),
+                    ),
                   ),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _processing ? null : _save,
-                icon: const Icon(Icons.check),
-                label: const Text('Simpan Match'),
-              ),
-            ),
-            const SizedBox(height: 24),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -354,63 +457,111 @@ class _PreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final m = processed.metrics;
-    return HavCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final hasVenue = processed.venue != null;
+    return Column(
+      children: [
+        HavHeroCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text('Hasil Analisis', style: theme.textTheme.titleMedium),
+              Row(
+                children: [
+                  Expanded(
+                    child: HavUnitNumberDark(
+                      value: (m.totalDistanceM / 1000).toStringAsFixed(2),
+                      unit: 'km',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: HavHeroPill(
+                      icon: hasVenue
+                          ? Icons.stadium_rounded
+                          : Icons.location_off_rounded,
+                      label: hasVenue ? processed.venue!.name : 'Tanpa venue',
+                    ),
+                  ),
+                ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: HavColors.sage.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  processed.venue != null
-                      ? 'Venue: ${processed.venue!.name}'
-                      : 'Venue belum terdeteksi',
-                  style: theme.textTheme.labelSmall
-                      ?.copyWith(color: HavColors.ink),
-                ),
+              const SizedBox(height: 14),
+              const HavHeroDivider(),
+              const SizedBox(height: 12),
+              HavHeroStatRow(
+                stats: [
+                  HavHeroStat(
+                    label: 'Top Speed',
+                    value: fmtSpeedKmh(m.topSpeedKmh),
+                  ),
+                  HavHeroStat(
+                    label: 'Work Rate',
+                    value: fmtMpm(m.workRateMpm),
+                  ),
+                  HavHeroStat(label: 'Sprint', value: '${m.sprintCount}x'),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _stat(theme, 'Jarak', fmtKm(m.totalDistanceM)),
-              _stat(theme, 'Top Speed', fmtSpeedKmh(m.topSpeedKmh)),
-              _stat(theme, 'Sprint', '${m.sprintCount}x'),
-              _stat(theme, 'Work Rate', fmtMpm(m.workRateMpm)),
-              _stat(theme, 'Durasi Aktif', fmtDuration(m.activeDurationSec)),
-              if (m.avgHr != null)
-                _stat(theme, 'Avg HR', '${m.avgHr!.round()} bpm'),
-            ],
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 10),
+        HavStripCard(
+          metrics: [
+            HavStripMetric(
+              icon: Icons.timer_rounded,
+              label: 'Durasi Aktif',
+              value: fmtDuration(m.activeDurationSec),
+            ),
+            HavStripMetric(
+              icon: Icons.favorite_rounded,
+              label: 'Avg HR',
+              value: m.avgHr == null ? '-' : '${m.avgHr!.round()} bpm',
+            ),
+          ],
+        ),
+      ],
     );
   }
+}
 
-  Widget _stat(ThemeData theme, String label, String value) {
-    return SizedBox(
-      width: 120,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: theme.textTheme.labelSmall),
-          const SizedBox(height: 2),
-          Text(value, style: theme.textTheme.titleMedium),
-        ],
-      ),
+class HavUnitNumberDark extends StatelessWidget {
+  final String value;
+  final String unit;
+
+  const HavUnitNumberDark({
+    super.key,
+    required this.value,
+    required this.unit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            fontFamily: 'Plus Jakarta Sans',
+            fontSize: 28,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.6,
+            color: HavColors.background,
+            fontFeatures: [ui.FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          unit,
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: HavColors.background.withValues(alpha: 0.72),
+          ),
+        ),
+      ],
     );
   }
 }
