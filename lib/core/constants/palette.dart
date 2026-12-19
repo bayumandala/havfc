@@ -5,8 +5,9 @@ class HavColors {
   static const background = Color(0xFFF7F5F0); // Warm Alabaster
   static const surface = Color(0xFFFFFFFF);
   static const border = Color(0xFFE8E4DC);
+  static const borderStrong = Color(0xFF878D8A); // 3:1 control outline
   static const ink = Color(0xFF1E252E); // Deep Charcoal
-  static const inkSecondary = Color(0xFF5C6672); // Muted Slate
+  static const inkSecondary = Color(0xFF646E7A); // Muted Slate
   static const sage = Color(0xFF8FB28B); // Accent / Pitch Base
   static const pitchLine = Color(0xD9F7F5F0); // Lines at 85% opacity
 

@@ -1,9 +1,10 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../home/home_screen.dart';
 import '../matches/matches_screen.dart';
 import '../profile/profile_screen.dart';
 import '../venues/venues_screen.dart';
+import 'football_nav_bar.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -27,27 +28,19 @@ class _AppShellState extends State<AppShell> {
           ProfileScreen(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(
-              icon: Icon(Icons.dashboard_outlined),
-              selectedIcon: Icon(Icons.dashboard),
-              label: 'Home'),
-          NavigationDestination(
-              icon: Icon(Icons.sports_soccer_outlined),
-              selectedIcon: Icon(Icons.sports_soccer),
-              label: 'Matches'),
-          NavigationDestination(
-              icon: Icon(Icons.stadium_outlined),
-              selectedIcon: Icon(Icons.stadium),
-              label: 'Venues'),
-          NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profile'),
-        ],
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: FootballNavBar(
+              index: _index,
+              onSelected: (i) => setState(() => _index = i),
+            ),
+          ),
+        ),
       ),
     );
   }

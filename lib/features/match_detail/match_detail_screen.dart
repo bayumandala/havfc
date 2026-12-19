@@ -18,7 +18,7 @@ import 'heatmap_tab.dart';
 import 'pitch_painters.dart';
 
 const _speedZoneColors = [
-  Color(0xFF5C6672),
+  HavColors.inkSecondary,
   HavColors.sage,
   HavColors.heatMid,
   HavColors.heatHigh,
@@ -77,7 +77,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     final goals = TextEditingController(text: '${match.goals}');
     final assists = TextEditingController(text: '${match.assists}');
     final rating = TextEditingController(
-        text: match.rating == null ? '' : '${match.rating}');
+      text: match.rating == null ? '' : '${match.rating}',
+    );
     final notes = TextEditingController(text: match.notes);
 
     final result = await showDialog<MatchFormData>(
@@ -89,67 +90,84 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
-                  controller: title,
-                  decoration: const InputDecoration(labelText: 'Judul match')),
+                controller: title,
+                decoration: const InputDecoration(labelText: 'Judul match'),
+              ),
               const SizedBox(height: 10),
               TextField(
-                  controller: position,
-                  decoration: const InputDecoration(labelText: 'Posisi')),
+                controller: position,
+                decoration: const InputDecoration(labelText: 'Posisi'),
+              ),
               const SizedBox(height: 10),
-              Row(children: [
-                Expanded(
-                  child: TextField(
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
                       controller: scoreFor,
                       keyboardType: TextInputType.number,
-                      decoration:
-                          const InputDecoration(labelText: 'Skor tim')),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
+                      decoration: const InputDecoration(labelText: 'Skor tim'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
                       controller: scoreAgainst,
                       keyboardType: TextInputType.number,
-                      decoration:
-                          const InputDecoration(labelText: 'Skor lawan')),
-                ),
-              ]),
+                      decoration: const InputDecoration(
+                        labelText: 'Skor lawan',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 10),
-              Row(children: [
-                Expanded(
-                  child: TextField(
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
                       controller: goals,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Gol')),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
+                      decoration: const InputDecoration(labelText: 'Gol'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
                       controller: assists,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Assist')),
+                      decoration: const InputDecoration(labelText: 'Assist'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: rating,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
-              ]),
+                decoration: const InputDecoration(
+                  labelText: 'Rating pribadi (1–10)',
+                ),
+              ),
               const SizedBox(height: 10),
               TextField(
-                  controller: rating,
-                  keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true),
-                  decoration: const InputDecoration(
-                      labelText: 'Rating pribadi (1–10)')),
-              const SizedBox(height: 10),
-              TextField(
-                  controller: notes,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Catatan')),
+                controller: notes,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Catatan'),
+              ),
             ],
           ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
           FilledButton(
             onPressed: () {
-              int parse(TextEditingController c) => int.tryParse(c.text.trim()) ?? 0;
+              int parse(TextEditingController c) =>
+                  int.tryParse(c.text.trim()) ?? 0;
               final ratingText = rating.text.trim().replaceAll(',', '.');
               final parsedRating = ratingText.isEmpty
                   ? null
@@ -157,7 +175,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               Navigator.pop(
                 ctx,
                 MatchFormData(
-                  title: title.text.trim().isEmpty ? match.title : title.text.trim(),
+                  title: title.text.trim().isEmpty
+                      ? match.title
+                      : title.text.trim(),
                   position: position.text.trim(),
                   scoreFor: parse(scoreFor),
                   scoreAgainst: parse(scoreAgainst),
@@ -195,7 +215,10 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
         title: const Text('Hapus match?'),
         content: Text('"${match.title}" akan dihapus dari perangkat.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Hapus'),
@@ -210,10 +233,13 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
 
   Future<void> _assignVenue(Match match, List<Venue> venues) async {
     if (venues.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text(
-            'Belum ada venue. Tambahkan venue dengan 4 sudut lapangan di tab Venues.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Belum ada venue. Tambahkan venue dengan 4 sudut lapangan di tab Venues.',
+          ),
+        ),
+      );
       return;
     }
     final selected = await showModalBottomSheet<Venue>(
@@ -225,7 +251,10 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('Pilih Venue', style: Theme.of(ctx).textTheme.titleLarge),
+            child: Text(
+              'Pilih Venue',
+              style: Theme.of(ctx).textTheme.titleLarge,
+            ),
           ),
           for (final v in venues)
             ListTile(
@@ -250,9 +279,11 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     final cache = _cache ?? await repo.store.loadTrackCache(match.id);
     if (cache == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Cache track tidak ditemukan. Impor ulang file.'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cache track tidak ditemukan. Impor ulang file.'),
+          ),
+        );
       }
       return;
     }
@@ -270,10 +301,13 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
       if (!mounted) return;
       await _loadCache();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-              'Venue "${selected.name}" dipasang. Heatmap dan replay dihitung ulang.'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Venue "${selected.name}" dipasang. Heatmap dan replay dihitung ulang.',
+            ),
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -293,20 +327,28 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
       initial.firstHalfEndSec.clamp(0, maxT),
       initial.secondHalfStartSec.clamp(0, maxT),
     );
-    if (values.end < values.start) values = RangeValues(values.start, values.start);
+    if (values.end < values.start) {
+      values = RangeValues(values.start, values.start);
+    }
 
     final applied = await showModalBottomSheet<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Padding(
           padding: EdgeInsets.fromLTRB(
-              16, 16, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+            16,
+            16,
+            16,
+            16 + MediaQuery.of(ctx).viewInsets.bottom,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Manual Half-Time Split',
-                  style: Theme.of(ctx).textTheme.titleLarge),
+              Text(
+                'Manual Half-Time Split',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
               const SizedBox(height: 4),
               Text(
                 'Atur akhir Babak 1 dan mulai Babak 2. Jeda tidak dihitung.',
@@ -317,7 +359,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 values: values,
                 max: maxT,
                 labels: RangeLabels(
-                    fmtDuration(values.start), fmtDuration(values.end)),
+                  fmtDuration(values.start),
+                  fmtDuration(values.end),
+                ),
                 onChanged: (v) => setSheetState(() {
                   values = RangeValues(
                     v.start.clamp(0, maxT),
@@ -328,10 +372,14 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Babak 1: 0:00 – ${fmtDuration(values.start)}',
-                      style: Theme.of(ctx).textTheme.bodySmall),
-                  Text('Babak 2 mulai ${fmtDuration(values.end)}',
-                      style: Theme.of(ctx).textTheme.bodySmall),
+                  Text(
+                    'Babak 1: 0:00 – ${fmtDuration(values.start)}',
+                    style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
+                  Text(
+                    'Babak 2 mulai ${fmtDuration(values.end)}',
+                    style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -404,16 +452,41 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               onPressed: () => _deleteMatch(match),
             ),
           ],
-          bottom: const TabBar(
-            labelColor: HavColors.ink,
-            unselectedLabelColor: HavColors.inkSecondary,
-            indicatorColor: HavColors.sage,
-            dividerColor: HavColors.border,
-            tabs: [
-              Tab(text: 'Overview'),
-              Tab(text: 'Heatmap'),
-              Tab(text: '2D Replay'),
-            ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(56),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TabBar(
+                labelColor: HavColors.background,
+                unselectedLabelColor: HavColors.inkSecondary,
+                labelStyle: const TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+                indicator: BoxDecoration(
+                  color: HavColors.ink,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicatorPadding: const EdgeInsets.symmetric(
+                  vertical: 6,
+                  horizontal: 2,
+                ),
+                dividerColor: Colors.transparent,
+                splashBorderRadius: BorderRadius.circular(999),
+                tabs: const [
+                  Tab(text: 'Overview'),
+                  Tab(text: 'Heatmap'),
+                  Tab(text: '2D Replay'),
+                ],
+              ),
+            ),
           ),
         ),
         body: TabBarView(
@@ -473,9 +546,9 @@ class _OverviewTab extends StatelessWidget {
           builder: (context, constraints) {
             final w = (constraints.maxWidth - 10) / 2;
             Widget cell(String label, String value, [String? sub]) => SizedBox(
-                  width: w,
-                  child: MetricCard(label: label, value: value, sub: sub),
-                );
+              width: w,
+              child: MetricCard(label: label, value: value, sub: sub),
+            );
             return Wrap(
               spacing: 10,
               runSpacing: 10,
@@ -486,8 +559,14 @@ class _OverviewTab extends StatelessWidget {
                 cell('WORK RATE', fmtMpm(m.workRateMpm)),
                 cell('DURASI AKTIF', fmtDuration(m.activeDurationSec)),
                 cell('AVG SPEED', fmtSpeedKmh(m.avgSpeedKmh)),
-                cell('AVG HR', m.avgHr == null ? '-' : '${m.avgHr!.round()} bpm'),
-                cell('MAX HR', m.maxHr == null ? '-' : '${m.maxHr!.round()} bpm'),
+                cell(
+                  'AVG HR',
+                  m.avgHr == null ? '-' : '${m.avgHr!.round()} bpm',
+                ),
+                cell(
+                  'MAX HR',
+                  m.maxHr == null ? '-' : '${m.maxHr!.round()} bpm',
+                ),
               ],
             );
           },
@@ -538,16 +617,36 @@ class _OverviewTab extends StatelessWidget {
           child: Column(
             children: [
               _halfRow(theme, '', 'Babak 1', 'Babak 2', header: true),
-              _halfRow(theme, 'Jarak', fmtKm(m.half1.distanceM),
-                  fmtKm(m.half2.distanceM)),
-              _halfRow(theme, 'Work Rate', fmtMpm(m.half1.workRateMpm),
-                  fmtMpm(m.half2.workRateMpm)),
-              _halfRow(theme, 'HSR', fmtKm(m.half1.hsrDistanceM),
-                  fmtKm(m.half2.hsrDistanceM)),
-              _halfRow(theme, 'Sprint', '${m.half1.sprintCount}x',
-                  '${m.half2.sprintCount}x'),
-              _halfRow(theme, 'Top Speed', fmtSpeedKmh(m.half1.topSpeedKmh),
-                  fmtSpeedKmh(m.half2.topSpeedKmh)),
+              _halfRow(
+                theme,
+                'Jarak',
+                fmtKm(m.half1.distanceM),
+                fmtKm(m.half2.distanceM),
+              ),
+              _halfRow(
+                theme,
+                'Work Rate',
+                fmtMpm(m.half1.workRateMpm),
+                fmtMpm(m.half2.workRateMpm),
+              ),
+              _halfRow(
+                theme,
+                'HSR',
+                fmtKm(m.half1.hsrDistanceM),
+                fmtKm(m.half2.hsrDistanceM),
+              ),
+              _halfRow(
+                theme,
+                'Sprint',
+                '${m.half1.sprintCount}x',
+                '${m.half2.sprintCount}x',
+              ),
+              _halfRow(
+                theme,
+                'Top Speed',
+                fmtSpeedKmh(m.half1.topSpeedKmh),
+                fmtSpeedKmh(m.half2.topSpeedKmh),
+              ),
               _halfRow(
                 theme,
                 'Avg HR',
@@ -583,7 +682,7 @@ class _OverviewTab extends StatelessWidget {
                   label: SpeedZones.labels[i],
                   value: m.totalDistanceM > 0
                       ? (m.speedZoneDistanceM[SpeedZones.keys[i]] ?? 0) /
-                          m.totalDistanceM
+                            m.totalDistanceM
                       : 0,
                   trailing:
                       '${fmtKm(m.speedZoneDistanceM[SpeedZones.keys[i]] ?? 0)} · ${fmtDuration(m.speedZoneTimeSec[SpeedZones.keys[i]] ?? 0)}',
@@ -596,15 +695,20 @@ class _OverviewTab extends StatelessWidget {
         const SectionHeader('Zona Detak Jantung'),
         HavCard(
           child: hrTotal <= 0
-              ? Text('Data heart rate tidak tersedia.',
-                  style: theme.textTheme.bodySmall)
+              ? Text(
+                  'Data heart rate tidak tersedia.',
+                  style: theme.textTheme.bodySmall,
+                )
               : Column(
                   children: [
                     for (var i = 0; i < HrZones.keys.length; i++)
                       ZoneBar(
                         label: HrZones.labels[i],
-                        value: (m.hrZoneTimeSec[HrZones.keys[i]] ?? 0) / hrTotal,
-                        trailing: fmtDuration(m.hrZoneTimeSec[HrZones.keys[i]] ?? 0),
+                        value:
+                            (m.hrZoneTimeSec[HrZones.keys[i]] ?? 0) / hrTotal,
+                        trailing: fmtDuration(
+                          m.hrZoneTimeSec[HrZones.keys[i]] ?? 0,
+                        ),
                         color: _hrZoneColors[i],
                       ),
                   ],
@@ -614,17 +718,33 @@ class _OverviewTab extends StatelessWidget {
     );
   }
 
-  Widget _halfRow(ThemeData theme, String label, String a, String b,
-      {bool header = false}) {
-    final style = header ? theme.textTheme.labelSmall : theme.textTheme.bodyMedium;
+  Widget _halfRow(
+    ThemeData theme,
+    String label,
+    String a,
+    String b, {
+    bool header = false,
+  }) {
+    final style = header
+        ? theme.textTheme.labelSmall
+        : theme.textTheme.bodyMedium;
     final bold = header ? style : style?.copyWith(fontWeight: FontWeight.w600);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Expanded(flex: 3, child: Text(label, style: theme.textTheme.bodySmall)),
-          Expanded(flex: 3, child: Text(a, style: bold, textAlign: TextAlign.right)),
-          Expanded(flex: 3, child: Text(b, style: bold, textAlign: TextAlign.right)),
+          Expanded(
+            flex: 3,
+            child: Text(label, style: theme.textTheme.bodySmall),
+          ),
+          Expanded(
+            flex: 3,
+            child: Text(a, style: bold, textAlign: TextAlign.right),
+          ),
+          Expanded(
+            flex: 3,
+            child: Text(b, style: bold, textAlign: TextAlign.right),
+          ),
         ],
       ),
     );
@@ -635,8 +755,9 @@ class _OverviewTab extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: (negative ? HavColors.heatHigh : HavColors.sage)
-            .withValues(alpha: 0.16),
+        color: (negative ? HavColors.heatHigh : HavColors.sage).withValues(
+          alpha: 0.16,
+        ),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -668,8 +789,7 @@ class _ReplayTab extends StatelessWidget {
       return const EmptyState(
         icon: Icons.play_circle_outline,
         title: 'Replay membutuhkan venue',
-        message:
-            'Kalibrasi 4 sudut lapangan pada Venue Library agar pergerakan dapat diproyeksikan ke kanvas 2D.',
+        message: 'Kalibrasi 4 sudut lapangan pada Venue Library agar pergerakan dapat diproyeksikan ke kanvas 2D.',
       );
     }
     return _ReplayView(points: pitched);
@@ -782,12 +902,17 @@ class _ReplayViewState extends State<_ReplayView> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _stat(theme, 'WAKTU',
-                      fmtDuration(_t - widget.points.first.t)),
-                  _stat(theme, 'KECEPATAN',
-                      fmtSpeedKmh(current.speedMs * 3.6)),
-                  _stat(theme, 'HR',
-                      current.hr == null ? '-' : '${current.hr!.round()} bpm'),
+                  _stat(
+                    theme,
+                    'WAKTU',
+                    fmtDuration(_t - widget.points.first.t),
+                  ),
+                  _stat(theme, 'KECEPATAN', fmtSpeedKmh(current.speedMs * 3.6)),
+                  _stat(
+                    theme,
+                    'HR',
+                    current.hr == null ? '-' : '${current.hr!.round()} bpm',
+                  ),
                   _stat(theme, 'JARAK', fmtKm(current.distanceM)),
                 ],
               ),
@@ -816,7 +941,9 @@ class _ReplayViewState extends State<_ReplayView> {
                           ChoiceChip(
                             label: Text('${s.toInt()}x'),
                             selected: _speed == s,
-                            selectedColor: HavColors.sage.withValues(alpha: 0.4),
+                            selectedColor: HavColors.sage.withValues(
+                              alpha: 0.4,
+                            ),
                             onSelected: (_) => setState(() => _speed = s),
                           ),
                       ],
