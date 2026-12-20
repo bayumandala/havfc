@@ -32,6 +32,7 @@ class _BouncyTapState extends State<BouncyTap> {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     Widget child = widget.child;
     if (widget.onTap != null || widget.onLongPress != null) {
       child = GestureDetector(
@@ -46,9 +47,9 @@ class _BouncyTapState extends State<BouncyTap> {
       onPointerUp: (_) => setState(() => _isPressed = false),
       onPointerCancel: (_) => setState(() => _isPressed = false),
       child: AnimatedScale(
-        scale: _isPressed ? widget.pressedScale : 1.0,
-        duration: const Duration(milliseconds: 100),
-        curve: Curves.easeOutCubic,
+        scale: reduceMotion || !_isPressed ? 1.0 : widget.pressedScale,
+        duration: const Duration(milliseconds: 170),
+        curve: Curves.easeOutBack,
         child: child,
       ),
     );
@@ -61,11 +62,7 @@ class StaggerItem extends StatefulWidget {
   final int index;
   final Widget child;
 
-  const StaggerItem({
-    super.key,
-    required this.index,
-    required this.child,
-  });
+  const StaggerItem({super.key, required this.index, required this.child});
 
   @override
   State<StaggerItem> createState() => _StaggerItemState();
@@ -95,7 +92,7 @@ class _StaggerItemState extends State<StaggerItem> {
     _delay = Timer(
       Duration(milliseconds: (widget.index * 45).clamp(0, 250).toInt()),
       () {
-      if (mounted) setState(() => _started = true);
+        if (mounted) setState(() => _started = true);
       },
     );
   }
@@ -108,16 +105,17 @@ class _StaggerItemState extends State<StaggerItem> {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0.0, end: _started ? 1.0 : 0.0),
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 340),
       curve: Curves.easeOutCubic,
       builder: (context, value, child) {
         return Opacity(
           opacity: value,
           child: Transform.translate(
-            offset: Offset(0, 16 * (1.0 - value)),
-            child: child,
+            offset: Offset(0, 18 * (1.0 - value)),
+            child: Transform.scale(scale: 0.985 + 0.015 * value, child: child),
           ),
         );
       },
@@ -145,23 +143,31 @@ class HavCard extends StatelessWidget {
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: HavColors.ink.withValues(alpha: 0.05),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            color: HavColors.ink.withValues(alpha: 0.07),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+          BoxShadow(
+            color: HavColors.ink.withValues(alpha: 0.03),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
           ),
         ],
       ),
-      child: Card(
-        margin: EdgeInsets.zero,
-        elevation: 0,
-        color: HavColors.surface,
-        surfaceTintColor: Colors.transparent,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: const BorderSide(color: HavColors.border),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [HavColors.surface, Color(0xFFFCFBF6)],
+            ),
+            borderRadius: radius,
+            border: Border.all(color: HavColors.border),
+          ),
+          child: Padding(padding: padding, child: child),
         ),
-        child: Padding(padding: padding, child: child),
       ),
     );
   }
@@ -196,6 +202,19 @@ class SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10, top: 4),
       child: Row(
         children: [
+          Container(
+            width: 4,
+            height: 18,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [HavColors.sage, HavColors.positiveInk],
+              ),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(title, style: Theme.of(context).textTheme.titleLarge),
           ),
@@ -250,8 +269,18 @@ class MetricCard extends StatelessWidget {
                   height: 32,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: HavColors.sage.withValues(alpha: 0.22),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        HavColors.sage.withValues(alpha: 0.38),
+                        HavColors.sage.withValues(alpha: 0.16),
+                      ],
+                    ),
                     borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: HavColors.sage.withValues(alpha: 0.35),
+                    ),
                   ),
                   child: IconTheme(
                     data: const IconThemeData(size: 17, color: HavColors.ink),
@@ -286,6 +315,46 @@ class MetricCard extends StatelessWidget {
   }
 }
 
+/// Faint concentric pitch markings (centre circle + halfway ticks) behind
+/// empty-state medallions.
+class _PitchRingsPainter extends CustomPainter {
+  const _PitchRingsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = HavColors.sage.withValues(alpha: 0.45);
+    canvas.drawCircle(center, size.width / 2 - 2, paint);
+    canvas.drawCircle(
+      center,
+      size.width / 3.4,
+      paint..color = HavColors.sage.withValues(alpha: 0.28),
+    );
+    final tick = Paint()
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round
+      ..color = HavColors.sage.withValues(alpha: 0.5);
+    for (final dir in const [
+      Offset(1, 0),
+      Offset(-1, 0),
+      Offset(0, 1),
+      Offset(0, -1),
+    ]) {
+      canvas.drawLine(
+        center + dir * (size.width / 2 - 7),
+        center + dir * (size.width / 2 - 2),
+        tick,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PitchRingsPainter oldDelegate) => false;
+}
+
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -311,15 +380,37 @@ class EmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 72,
-                height: 72,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: HavColors.sage.withValues(alpha: 0.22),
-                  shape: BoxShape.circle,
+              SizedBox(
+                width: 112,
+                height: 112,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Positioned.fill(
+                      child: CustomPaint(painter: _PitchRingsPainter()),
+                    ),
+                    Container(
+                      width: 72,
+                      height: 72,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            HavColors.sage.withValues(alpha: 0.38),
+                            HavColors.sage.withValues(alpha: 0.18),
+                          ],
+                        ),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: HavColors.sage.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Icon(icon, size: 32, color: HavColors.ink),
+                    ),
+                  ],
                 ),
-                child: Icon(icon, size: 32, color: HavColors.ink),
               ),
               const SizedBox(height: 16),
               Text(
@@ -333,10 +424,7 @@ class EmptyState extends StatelessWidget {
                 style: theme.textTheme.bodySmall,
                 textAlign: TextAlign.center,
               ),
-              if (action != null) ...[
-                const SizedBox(height: 20),
-                action!,
-              ],
+              if (action != null) ...[const SizedBox(height: 20), action!],
             ],
           ),
         ),
@@ -439,11 +527,7 @@ class _HavActionPillState extends State<HavActionPill> {
                       color: HavColors.sage,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(
-                      widget.icon,
-                      size: 16,
-                      color: HavColors.ink,
-                    ),
+                    child: Icon(widget.icon, size: 16, color: HavColors.ink),
                   ),
                   const SizedBox(width: 8),
                   Text(
@@ -485,6 +569,58 @@ class _HavActionPillState extends State<HavActionPill> {
   }
 }
 
+/// Animated fraction bar (0..1) with a sage-to-color gradient fill.
+/// Snaps instantly when reduced motion is requested.
+class HavAnimatedBar extends StatelessWidget {
+  final double value;
+  final Color color;
+  final double height;
+  final Duration duration;
+
+  const HavAnimatedBar({
+    super.key,
+    required this.value,
+    required this.color,
+    this.height = 10,
+    this.duration = const Duration(milliseconds: 650),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final target = value.clamp(0.0, 1.0);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: reduce ? target : 0.0, end: target),
+      duration: reduce ? Duration.zero : duration,
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => Container(
+        height: height,
+        decoration: BoxDecoration(
+          color: HavColors.border.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: FractionallySizedBox(
+          alignment: Alignment.centerLeft,
+          widthFactor: v.clamp(0.0, 1.0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [color.withValues(alpha: 0.72), color],
+              ),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Backwards-friendly alias used by [ZoneBar].
+typedef _AnimatedFractionBar = HavAnimatedBar;
+
 /// Horizontal labelled bar used for zone distributions.
 class ZoneBar extends StatelessWidget {
   final String label;
@@ -512,14 +648,9 @@ class ZoneBar extends StatelessWidget {
             child: Text(label, style: theme.textTheme.bodySmall),
           ),
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: value.clamp(0.0, 1.0),
-                minHeight: 10,
-                backgroundColor: HavColors.border,
-                valueColor: AlwaysStoppedAnimation(color),
-              ),
+            child: _AnimatedFractionBar(
+              value: value.clamp(0.0, 1.0),
+              color: color,
             ),
           ),
           SizedBox(
@@ -538,8 +669,43 @@ class ZoneBar extends StatelessWidget {
   }
 }
 
+// Brightens echo ghosts past their source colors so the trail reads against
+// the dark card gradient instead of blending into it.
+const _echoBrighten = ColorFilter.matrix([
+  2.0,
+  0.3,
+  0.2,
+  0,
+  34,
+  0.4,
+  2.0,
+  0.3,
+  0,
+  44,
+  0.3,
+  0.5,
+  1.8,
+  0,
+  34,
+  0,
+  0,
+  0,
+  1,
+  0,
+]);
+
+/// Route observer used by [HavHeroCard] to replay its entrance echo-slide
+/// every time the user returns to the page that hosts it.
+final RouteObserver<PageRoute<dynamic>> heroRouteObserver =
+    RouteObserver<PageRoute<dynamic>>();
+
 /// Signature dark charcoal banner with subtle pitch-line geometry.
-class HavHeroCard extends StatelessWidget {
+///
+/// The content slides in from the left trailing three fading echo ghosts
+/// behind it, then settles with no ghosts left. The animation runs on every
+/// mount and again whenever the hosting route becomes visible after a pop
+/// ([RouteAware.didPopNext]), so returning to a page replays it.
+class HavHeroCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
 
@@ -548,6 +714,96 @@ class HavHeroCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(20),
   });
+
+  @override
+  State<HavHeroCard> createState() => _HavHeroCardState();
+}
+
+class _HavHeroCardState extends State<HavHeroCard>
+    with SingleTickerProviderStateMixin, RouteAware {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1000),
+  );
+
+  bool _subscribed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _play();
+  }
+
+  // Start after the first frame so the card background is fully painted
+  // before the content slides in.
+  void _play() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _controller.forward(from: 0);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (!_subscribed && route is PageRoute<dynamic>) {
+      heroRouteObserver.subscribe(this, route);
+      _subscribed = true;
+    }
+  }
+
+  @override
+  void didPopNext() => _play();
+
+  @override
+  void dispose() {
+    if (_subscribed) heroRouteObserver.unsubscribe(this);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _echoContent(BuildContext context) {
+    // shortcut: ghosts reuse the same child widget, so hero content must not
+    // carry GlobalKeys (would collide across copies); upgrade to built copies
+    // if a hero ever needs one.
+    if (MediaQuery.of(context).disableAnimations) return widget.child;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final t = Curves.easeOutCubic.transform(
+          _controller.value.clamp(0.0, 1.0),
+        );
+        final dx = -84.0 * (1.0 - t);
+        final main = Opacity(
+          opacity: t,
+          child: Transform.translate(offset: Offset(dx, 0), child: child),
+        );
+        if (_controller.value >= 1.0) return main;
+        const ghostOpacities = [0.50, 0.32, 0.18];
+        return Stack(
+          children: [
+            for (var i = 0; i < ghostOpacities.length; i++)
+              ExcludeSemantics(
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: ghostOpacities[i] * (1.0 - t),
+                    child: Transform.translate(
+                      offset: Offset(dx - 22.0 * (i + 1), 0),
+                      child: ColorFiltered(
+                        colorFilter: _echoBrighten,
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            main,
+          ],
+        );
+      },
+      child: widget.child,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -575,7 +831,7 @@ class HavHeroCard extends StatelessWidget {
               child: CustomPaint(painter: _PitchMotifPainter()),
             ),
           ),
-          Padding(padding: padding, child: child),
+          Padding(padding: widget.padding, child: _echoContent(context)),
         ],
       ),
     );
@@ -635,11 +891,7 @@ class HavHeroPill extends StatelessWidget {
   final IconData icon;
   final String label;
 
-  const HavHeroPill({
-    super.key,
-    required this.icon,
-    required this.label,
-  });
+  const HavHeroPill({super.key, required this.icon, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -648,9 +900,7 @@ class HavHeroPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: HavColors.background.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: HavColors.background.withValues(alpha: 0.14),
-        ),
+        border: Border.all(color: HavColors.background.withValues(alpha: 0.14)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -705,11 +955,7 @@ class HavHeroStat extends StatelessWidget {
   final String label;
   final String value;
 
-  const HavHeroStat({
-    super.key,
-    required this.label,
-    required this.value,
-  });
+  const HavHeroStat({super.key, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -753,20 +999,48 @@ class HavHeroStat extends StatelessWidget {
 }
 
 /// Large tabular metric paired with a muted baseline-aligned unit.
+/// Set [animate] for a count-up entrance (preserves displayed decimals).
 class HavUnitNumber extends StatelessWidget {
   final String value;
   final String unit;
   final double fontSize;
+  final bool animate;
 
   const HavUnitNumber({
     super.key,
     required this.value,
     required this.unit,
     this.fontSize = 24,
+    this.animate = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontFamily: 'Plus Jakarta Sans',
+      fontSize: fontSize,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.5,
+      color: HavColors.ink,
+      fontFeatures: const [ui.FontFeature.tabularFigures()],
+    );
+    final parsed = double.tryParse(value);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final number = animate && parsed != null
+        ? TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: reduce ? parsed : 0.0, end: parsed),
+            duration: reduce
+                ? Duration.zero
+                : const Duration(milliseconds: 750),
+            curve: Curves.easeOutCubic,
+            builder: (context, v, _) {
+              final decimals = value.contains('.')
+                  ? value.split('.').last.length
+                  : 0;
+              return Text(v.toStringAsFixed(decimals), style: style);
+            },
+          )
+        : Text(value, style: style);
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -774,17 +1048,7 @@ class HavUnitNumber extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily: 'Plus Jakarta Sans',
-              fontSize: fontSize,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
-              color: HavColors.ink,
-              fontFeatures: const [ui.FontFeature.tabularFigures()],
-            ),
-          ),
+          number,
           const SizedBox(width: 4),
           Text(
             unit,
@@ -810,13 +1074,34 @@ class HavStripCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return HavCard(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-      child: Row(
+      padding: EdgeInsets.zero,
+      child: Column(
         children: [
-          for (var i = 0; i < metrics.length; i++) ...[
-            if (i > 0) Container(width: 1, height: 32, color: HavColors.border),
-            Expanded(child: metrics[i]),
-          ],
+          Container(
+            height: 3,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  HavColors.sage.withValues(alpha: 0.0),
+                  HavColors.sage.withValues(alpha: 0.65),
+                  HavColors.positiveInk.withValues(alpha: 0.65),
+                  HavColors.sage.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            child: Row(
+              children: [
+                for (var i = 0; i < metrics.length; i++) ...[
+                  if (i > 0)
+                    Container(width: 1, height: 32, color: HavColors.border),
+                  Expanded(child: metrics[i]),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -899,13 +1184,36 @@ class HavIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final custom = backgroundColor != null;
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: backgroundColor ?? HavColors.sage.withValues(alpha: 0.22),
+        color: custom ? backgroundColor : null,
+        gradient: custom
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  HavColors.sage.withValues(alpha: 0.38),
+                  HavColors.sage.withValues(alpha: 0.16),
+                ],
+              ),
         borderRadius: BorderRadius.circular(radius),
+        border: custom
+            ? null
+            : Border.all(color: HavColors.sage.withValues(alpha: 0.35)),
+        boxShadow: custom
+            ? null
+            : [
+                BoxShadow(
+                  color: HavColors.sage.withValues(alpha: 0.18),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
       ),
       child: Icon(icon, size: iconSize, color: iconColor ?? HavColors.ink),
     );
@@ -921,16 +1229,24 @@ class HavCountPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: HavColors.border.withValues(alpha: 0.7),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            HavColors.sage.withValues(alpha: 0.30),
+            HavColors.sage.withValues(alpha: 0.16),
+          ],
+        ),
         borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: HavColors.sage.withValues(alpha: 0.4)),
       ),
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: HavColors.inkSecondary,
-          fontWeight: FontWeight.w600,
+          color: HavColors.positiveInk,
+          fontWeight: FontWeight.w700,
           fontFeatures: const [ui.FontFeature.tabularFigures()],
         ),
       ),
@@ -978,10 +1294,8 @@ class HavNoticeBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: fg,
-                fontWeight: FontWeight.w500,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: fg, fontWeight: FontWeight.w500),
             ),
           ),
         ],
@@ -1040,4 +1354,3 @@ class HavErrorState extends StatelessWidget {
     );
   }
 }
-

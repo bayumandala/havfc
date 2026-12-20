@@ -691,6 +691,18 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _attackDirectionMeta = const VerificationMeta(
+    'attackDirection',
+  );
+  @override
+  late final GeneratedColumn<String> attackDirection = GeneratedColumn<String>(
+    'attack_direction',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('right'),
+  );
   static const VerificationMeta _playedAtMeta = const VerificationMeta(
     'playedAt',
   );
@@ -939,6 +951,7 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
     id,
     userId,
     venueId,
+    attackDirection,
     playedAt,
     title,
     position,
@@ -989,6 +1002,15 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
       context.handle(
         _venueIdMeta,
         venueId.isAcceptableOrUnknown(data['venue_id']!, _venueIdMeta),
+      );
+    }
+    if (data.containsKey('attack_direction')) {
+      context.handle(
+        _attackDirectionMeta,
+        attackDirection.isAcceptableOrUnknown(
+          data['attack_direction']!,
+          _attackDirectionMeta,
+        ),
       );
     }
     if (data.containsKey('played_at')) {
@@ -1177,6 +1199,10 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
         DriftSqlType.string,
         data['${effectivePrefix}venue_id'],
       ),
+      attackDirection: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}attack_direction'],
+      )!,
       playedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}played_at'],
@@ -1278,6 +1304,7 @@ class Match extends DataClass implements Insertable<Match> {
   final String id;
   final String userId;
   final String? venueId;
+  final String attackDirection;
   final DateTime playedAt;
   final String title;
   final String position;
@@ -1304,6 +1331,7 @@ class Match extends DataClass implements Insertable<Match> {
     required this.id,
     required this.userId,
     this.venueId,
+    required this.attackDirection,
     required this.playedAt,
     required this.title,
     required this.position,
@@ -1335,6 +1363,7 @@ class Match extends DataClass implements Insertable<Match> {
     if (!nullToAbsent || venueId != null) {
       map['venue_id'] = Variable<String>(venueId);
     }
+    map['attack_direction'] = Variable<String>(attackDirection);
     map['played_at'] = Variable<DateTime>(playedAt);
     map['title'] = Variable<String>(title);
     map['position'] = Variable<String>(position);
@@ -1379,6 +1408,7 @@ class Match extends DataClass implements Insertable<Match> {
       venueId: venueId == null && nullToAbsent
           ? const Value.absent()
           : Value(venueId),
+      attackDirection: Value(attackDirection),
       playedAt: Value(playedAt),
       title: Value(title),
       position: Value(position),
@@ -1425,6 +1455,7 @@ class Match extends DataClass implements Insertable<Match> {
       id: serializer.fromJson<String>(json['id']),
       userId: serializer.fromJson<String>(json['userId']),
       venueId: serializer.fromJson<String?>(json['venueId']),
+      attackDirection: serializer.fromJson<String>(json['attackDirection']),
       playedAt: serializer.fromJson<DateTime>(json['playedAt']),
       title: serializer.fromJson<String>(json['title']),
       position: serializer.fromJson<String>(json['position']),
@@ -1456,6 +1487,7 @@ class Match extends DataClass implements Insertable<Match> {
       'id': serializer.toJson<String>(id),
       'userId': serializer.toJson<String>(userId),
       'venueId': serializer.toJson<String?>(venueId),
+      'attackDirection': serializer.toJson<String>(attackDirection),
       'playedAt': serializer.toJson<DateTime>(playedAt),
       'title': serializer.toJson<String>(title),
       'position': serializer.toJson<String>(position),
@@ -1485,6 +1517,7 @@ class Match extends DataClass implements Insertable<Match> {
     String? id,
     String? userId,
     Value<String?> venueId = const Value.absent(),
+    String? attackDirection,
     DateTime? playedAt,
     String? title,
     String? position,
@@ -1511,6 +1544,7 @@ class Match extends DataClass implements Insertable<Match> {
     id: id ?? this.id,
     userId: userId ?? this.userId,
     venueId: venueId.present ? venueId.value : this.venueId,
+    attackDirection: attackDirection ?? this.attackDirection,
     playedAt: playedAt ?? this.playedAt,
     title: title ?? this.title,
     position: position ?? this.position,
@@ -1541,6 +1575,9 @@ class Match extends DataClass implements Insertable<Match> {
       id: data.id.present ? data.id.value : this.id,
       userId: data.userId.present ? data.userId.value : this.userId,
       venueId: data.venueId.present ? data.venueId.value : this.venueId,
+      attackDirection: data.attackDirection.present
+          ? data.attackDirection.value
+          : this.attackDirection,
       playedAt: data.playedAt.present ? data.playedAt.value : this.playedAt,
       title: data.title.present ? data.title.value : this.title,
       position: data.position.present ? data.position.value : this.position,
@@ -1592,6 +1629,7 @@ class Match extends DataClass implements Insertable<Match> {
           ..write('id: $id, ')
           ..write('userId: $userId, ')
           ..write('venueId: $venueId, ')
+          ..write('attackDirection: $attackDirection, ')
           ..write('playedAt: $playedAt, ')
           ..write('title: $title, ')
           ..write('position: $position, ')
@@ -1623,6 +1661,7 @@ class Match extends DataClass implements Insertable<Match> {
     id,
     userId,
     venueId,
+    attackDirection,
     playedAt,
     title,
     position,
@@ -1653,6 +1692,7 @@ class Match extends DataClass implements Insertable<Match> {
           other.id == this.id &&
           other.userId == this.userId &&
           other.venueId == this.venueId &&
+          other.attackDirection == this.attackDirection &&
           other.playedAt == this.playedAt &&
           other.title == this.title &&
           other.position == this.position &&
@@ -1681,6 +1721,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
   final Value<String> id;
   final Value<String> userId;
   final Value<String?> venueId;
+  final Value<String> attackDirection;
   final Value<DateTime> playedAt;
   final Value<String> title;
   final Value<String> position;
@@ -1708,6 +1749,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     this.id = const Value.absent(),
     this.userId = const Value.absent(),
     this.venueId = const Value.absent(),
+    this.attackDirection = const Value.absent(),
     this.playedAt = const Value.absent(),
     this.title = const Value.absent(),
     this.position = const Value.absent(),
@@ -1736,6 +1778,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     required String id,
     this.userId = const Value.absent(),
     this.venueId = const Value.absent(),
+    this.attackDirection = const Value.absent(),
     required DateTime playedAt,
     required String title,
     this.position = const Value.absent(),
@@ -1767,6 +1810,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     Expression<String>? id,
     Expression<String>? userId,
     Expression<String>? venueId,
+    Expression<String>? attackDirection,
     Expression<DateTime>? playedAt,
     Expression<String>? title,
     Expression<String>? position,
@@ -1795,6 +1839,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
       if (id != null) 'id': id,
       if (userId != null) 'user_id': userId,
       if (venueId != null) 'venue_id': venueId,
+      if (attackDirection != null) 'attack_direction': attackDirection,
       if (playedAt != null) 'played_at': playedAt,
       if (title != null) 'title': title,
       if (position != null) 'position': position,
@@ -1825,6 +1870,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     Value<String>? id,
     Value<String>? userId,
     Value<String?>? venueId,
+    Value<String>? attackDirection,
     Value<DateTime>? playedAt,
     Value<String>? title,
     Value<String>? position,
@@ -1853,6 +1899,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
       id: id ?? this.id,
       userId: userId ?? this.userId,
       venueId: venueId ?? this.venueId,
+      attackDirection: attackDirection ?? this.attackDirection,
       playedAt: playedAt ?? this.playedAt,
       title: title ?? this.title,
       position: position ?? this.position,
@@ -1890,6 +1937,9 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     }
     if (venueId.present) {
       map['venue_id'] = Variable<String>(venueId.value);
+    }
+    if (attackDirection.present) {
+      map['attack_direction'] = Variable<String>(attackDirection.value);
     }
     if (playedAt.present) {
       map['played_at'] = Variable<DateTime>(playedAt.value);
@@ -1969,6 +2019,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
           ..write('id: $id, ')
           ..write('userId: $userId, ')
           ..write('venueId: $venueId, ')
+          ..write('attackDirection: $attackDirection, ')
           ..write('playedAt: $playedAt, ')
           ..write('title: $title, ')
           ..write('position: $position, ')
@@ -2330,6 +2381,7 @@ typedef $$MatchesTableCreateCompanionBuilder = MatchesCompanion Function({
   required String id,
   Value<String> userId,
   Value<String?> venueId,
+  Value<String> attackDirection,
   required DateTime playedAt,
   required String title,
   Value<String> position,
@@ -2358,6 +2410,7 @@ typedef $$MatchesTableUpdateCompanionBuilder = MatchesCompanion Function({
   Value<String> id,
   Value<String> userId,
   Value<String?> venueId,
+  Value<String> attackDirection,
   Value<DateTime> playedAt,
   Value<String> title,
   Value<String> position,
@@ -2404,6 +2457,11 @@ class $$MatchesTableFilterComposer
 
   ColumnFilters<String> get venueId => $composableBuilder(
     column: $table.venueId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get attackDirection => $composableBuilder(
+    column: $table.attackDirection,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2542,6 +2600,11 @@ class $$MatchesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get attackDirection => $composableBuilder(
+    column: $table.attackDirection,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get playedAt => $composableBuilder(
     column: $table.playedAt,
     builder: (column) => ColumnOrderings(column),
@@ -2671,6 +2734,11 @@ class $$MatchesTableAnnotationComposer
   GeneratedColumn<String> get venueId =>
       $composableBuilder(column: $table.venueId, builder: (column) => column);
 
+  GeneratedColumn<String> get attackDirection => $composableBuilder(
+    column: $table.attackDirection,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get playedAt =>
       $composableBuilder(column: $table.playedAt, builder: (column) => column);
 
@@ -2789,6 +2857,7 @@ class $$MatchesTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> userId = const Value.absent(),
                 Value<String?> venueId = const Value.absent(),
+                Value<String> attackDirection = const Value.absent(),
                 Value<DateTime> playedAt = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<String> position = const Value.absent(),
@@ -2816,6 +2885,7 @@ class $$MatchesTableTableManager
                 id: id,
                 userId: userId,
                 venueId: venueId,
+                attackDirection: attackDirection,
                 playedAt: playedAt,
                 title: title,
                 position: position,
@@ -2845,6 +2915,7 @@ class $$MatchesTableTableManager
                 required String id,
                 Value<String> userId = const Value.absent(),
                 Value<String?> venueId = const Value.absent(),
+                Value<String> attackDirection = const Value.absent(),
                 required DateTime playedAt,
                 required String title,
                 Value<String> position = const Value.absent(),
@@ -2872,6 +2943,7 @@ class $$MatchesTableTableManager
                 id: id,
                 userId: userId,
                 venueId: venueId,
+                attackDirection: attackDirection,
                 playedAt: playedAt,
                 title: title,
                 position: position,

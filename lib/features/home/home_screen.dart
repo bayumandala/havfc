@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,13 +16,24 @@ import '../match_detail/match_detail_screen.dart';
 import '../matches/match_tile.dart';
 
 const _fullMonths = [
-  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
 ];
 
 const _highIntensityMpm = 100.0;
 
-enum _SummaryScope { auto, month, all }
+// Resolved scopes are ordered month/year/all so [index] maps to tab position.
+enum _SummaryScope { month, year, all, auto }
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -40,6 +52,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(
+            height: 1,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  HavColors.sage.withValues(alpha: 0.0),
+                  HavColors.sage.withValues(alpha: 0.55),
+                  HavColors.border.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+          ),
+        ),
         titleSpacing: 16,
         title: Row(
           mainAxisSize: MainAxisSize.min,
@@ -84,15 +111,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       m.playedAt.toLocal().month == now.month,
                 )
                 .toList();
+            final yearMatches = matches
+                .where((m) => m.playedAt.toLocal().year == now.year)
+                .toList();
 
-            // Default to all-time when current month has no match yet so the
-            // summary never greets returning players with a wall of zeros.
-            final showMonth = switch (_scope) {
-              _SummaryScope.month => true,
-              _SummaryScope.all => false,
-              _SummaryScope.auto => monthMatches.isNotEmpty,
+            // Auto falls back month -> year -> all-time so the summary never
+            // greets returning players with a wall of zeros.
+            final effectiveScope = switch (_scope) {
+              _SummaryScope.month => _SummaryScope.month,
+              _SummaryScope.year => _SummaryScope.year,
+              _SummaryScope.all => _SummaryScope.all,
+              _SummaryScope.auto =>
+                monthMatches.isNotEmpty
+                    ? _SummaryScope.month
+                    : yearMatches.isNotEmpty
+                    ? _SummaryScope.year
+                    : _SummaryScope.all,
             };
-            final scopedMatches = showMonth ? monthMatches : matches;
+            final scopedMatches = switch (effectiveScope) {
+              _SummaryScope.month => monthMatches,
+              _SummaryScope.year => yearMatches,
+              _SummaryScope.all || _SummaryScope.auto => matches,
+            };
             final summaryStats = _SummaryStats.fromMatches(scopedMatches);
             final allStats = _SummaryStats.fromMatches(matches);
             final trend = matches.take(8).toList().reversed.toList();
@@ -123,31 +163,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       index: 1,
                       child: const SectionHeader('Cara Mulai'),
                     ),
-                    StaggerItem(
-                      index: 2,
-                      child: const _OnboardingGuideCard(),
-                    ),
+                    StaggerItem(index: 2, child: const _OnboardingGuideCard()),
                   ] else ...[
                     const SizedBox(height: 24),
                     StaggerItem(
                       index: 1,
-                      child: SectionHeader(
-                        showMonth
-                            ? 'Ringkasan $monthName ${now.year}'
-                            : 'Ringkasan Semua Waktu',
-                        trailing: _ScopeToggle(
-                          showMonth: showMonth,
-                          onChanged: (isMonth) => setState(
-                            () => _scope = isMonth
-                                ? _SummaryScope.month
-                                : _SummaryScope.all,
-                          ),
-                        ),
+                      child: _SummaryHeader(
+                        scope: effectiveScope,
+                        periodLabel: switch (effectiveScope) {
+                          _SummaryScope.month => '$monthName ${now.year}',
+                          _SummaryScope.year => 'Tahun ${now.year}',
+                          _SummaryScope.all ||
+                          _SummaryScope.auto => 'Semua waktu',
+                        },
+                        scopedCount: scopedMatches.length,
+                        onChanged: (scope) => setState(() => _scope = scope),
                       ),
                     ),
                     StaggerItem(
                       index: 2,
-                      child: _SummaryBento(stats: summaryStats),
+                      child: _SummaryBento(
+                        stats: summaryStats,
+                        emptyLabel: switch (effectiveScope) {
+                          _SummaryScope.month => 'Belum ada laga bulan ini',
+                          _SummaryScope.year => 'Belum ada laga tahun ini',
+                          _SummaryScope.all ||
+                          _SummaryScope.auto => 'Belum ada laga tercatat',
+                        },
+                      ),
                     ),
                     const SizedBox(height: 26),
 
@@ -177,10 +220,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       index: 5,
                       child: const SectionHeader('Tren Work Rate'),
                     ),
-                    StaggerItem(
-                      index: 6,
-                      child: _TrendChartCard(trend: trend),
-                    ),
+                    StaggerItem(index: 6, child: _TrendChartCard(trend: trend)),
 
                     if (previousMatches.isNotEmpty) ...[
                       const SizedBox(height: 26),
@@ -230,9 +270,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _openImport(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ImportMatchScreen()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const ImportMatchScreen()));
   }
 }
 
@@ -451,21 +490,24 @@ class _OnboardingGuideCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return HavCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Column(
-        children: const [
+      child: const Column(
+        children: [
           _GuideStep(
+            step: '01',
             icon: Icons.watch_rounded,
             title: 'Ambil file .FIT atau .GPX',
             subtitle: 'Ekspor sesi sepak bola dari Garmin atau jam GPS lain.',
           ),
-          Divider(height: 1),
+          _DottedConnector(),
           _GuideStep(
+            step: '02',
             icon: Icons.stadium_rounded,
             title: 'Kalibrasi lapangan sekali',
             subtitle: 'Tandai 4 sudut venue agar otomatis terdeteksi di laga berikutnya.',
           ),
-          Divider(height: 1),
+          _DottedConnector(),
           _GuideStep(
+            step: '03',
             icon: Icons.insights_rounded,
             title: 'Analisis heatmap & work rate',
             subtitle: 'Seluruh proses berjalan lokal dan siap dipakai offline.',
@@ -476,12 +518,43 @@ class _OnboardingGuideCard extends StatelessWidget {
   }
 }
 
+/// Vertical dotted trail linking onboarding steps.
+class _DottedConnector extends StatelessWidget {
+  const _DottedConnector();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 34),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Column(
+          children: [
+            for (var i = 0; i < 3; i++)
+              Container(
+                width: 3,
+                height: 3,
+                margin: const EdgeInsets.only(bottom: 3),
+                decoration: BoxDecoration(
+                  color: HavColors.sage.withValues(alpha: 0.55),
+                  shape: BoxShape.circle,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _GuideStep extends StatelessWidget {
+  final String step;
   final IconData icon;
   final String title;
   final String subtitle;
 
   const _GuideStep({
+    required this.step,
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -495,7 +568,37 @@ class _GuideStep extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          HavIconBadge(icon: icon, size: 38, iconSize: 19, radius: 12),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              HavIconBadge(icon: icon, size: 38, iconSize: 19, radius: 12),
+              Positioned(
+                right: -6,
+                top: -6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: HavColors.ink,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: HavColors.sage, width: 1),
+                  ),
+                  child: Text(
+                    step,
+                    style: const TextStyle(
+                      fontFamily: 'Plus Jakarta Sans',
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: HavColors.sage,
+                      fontFeatures: [ui.FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -513,35 +616,55 @@ class _GuideStep extends StatelessWidget {
   }
 }
 
-class _ScopeToggle extends StatelessWidget {
-  final bool showMonth;
-  final ValueChanged<bool> onChanged;
+/// Header for the summary bento: underline tabs, then the active period
+/// label swinging up from its bottom hinge above a divider line.
+class _SummaryHeader extends StatelessWidget {
+  final _SummaryScope scope;
+  final String periodLabel;
+  final int scopedCount;
+  final ValueChanged<_SummaryScope> onChanged;
 
-  const _ScopeToggle({
-    required this.showMonth,
+  const _SummaryHeader({
+    required this.scope,
+    required this.periodLabel,
+    required this.scopedCount,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: HavColors.border.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+    final theme = Theme.of(context);
+    final countLabel = scopedCount == 1 ? '1 laga' : '$scopedCount laga';
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _ScopeOption(
-            label: 'Bulan ini',
-            selected: showMonth,
-            onTap: () => onChanged(true),
-          ),
-          _ScopeOption(
-            label: 'Semua',
-            selected: !showMonth,
-            onTap: () => onChanged(false),
+          _ScopeTabs(scope: scope, onChanged: onChanged),
+          const SizedBox(height: 14),
+          Container(
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: HavColors.border)),
+            ),
+            padding: const EdgeInsets.only(bottom: 9),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(child: _HingePeriodLabel(text: periodLabel)),
+                const SizedBox(width: 12),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    countLabel,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: HavColors.inkSecondary,
+                      fontFeatures: const [ui.FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -549,12 +672,197 @@ class _ScopeToggle extends StatelessWidget {
   }
 }
 
-class _ScopeOption extends StatelessWidget {
+/// Period label that hinges up letter by letter from its bottom edge,
+/// like a flap swinging open from the divider line underneath it.
+class _HingePeriodLabel extends StatefulWidget {
+  final String text;
+
+  const _HingePeriodLabel({required this.text});
+
+  @override
+  State<_HingePeriodLabel> createState() => _HingePeriodLabelState();
+}
+
+class _HingePeriodLabelState extends State<_HingePeriodLabel>
+    with SingleTickerProviderStateMixin {
+  static const _charMs = 380;
+  static const _staggerMs = 30;
+
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: _durationFor());
+    _restart();
+  }
+
+  @override
+  void didUpdateWidget(_HingePeriodLabel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) _restart();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Duration _durationFor() =>
+      Duration(milliseconds: _charMs + (widget.text.length - 1) * _staggerMs);
+
+  void _restart() {
+    _controller.duration = _durationFor();
+    _controller.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    const style = TextStyle(
+      fontFamily: 'Plus Jakarta Sans',
+      fontSize: 19,
+      fontWeight: FontWeight.w700,
+      color: HavColors.ink,
+      letterSpacing: -0.4,
+      height: 1.1,
+    );
+
+    return Semantics(
+      container: true,
+      label: widget.text,
+      child: ExcludeSemantics(
+        child: SizedBox(
+          height: 24,
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final totalMs = _controller.duration!.inMilliseconds.toDouble();
+              final elapsed = _controller.value * totalMs;
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < widget.text.length; i++)
+                    _hingeChar(
+                      widget.text[i],
+                      i,
+                      elapsed,
+                      totalMs,
+                      reduceMotion,
+                      style,
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _hingeChar(
+    String char,
+    int index,
+    double elapsed,
+    double totalMs,
+    bool reduceMotion,
+    TextStyle style,
+  ) {
+    final local = reduceMotion
+        ? 1.0
+        : ((elapsed - index * _staggerMs) / _charMs).clamp(0.0, 1.0);
+    final eased = Curves.easeOutBack.transform(local);
+    final matrix = Matrix4.identity()
+      ..setEntry(3, 2, 0.0018)
+      ..rotateX((1 - eased) * -1.25);
+    return Transform(
+      alignment: Alignment.bottomCenter,
+      transform: matrix,
+      child: Opacity(
+        opacity: (local * 2.2).clamp(0.0, 1.0),
+        child: Text(char, style: style, maxLines: 1),
+      ),
+    );
+  }
+}
+
+/// Underline tabs: three equal 46dp targets with a sliding ink indicator.
+class _ScopeTabs extends StatelessWidget {
+  final _SummaryScope scope;
+  final ValueChanged<_SummaryScope> onChanged;
+
+  const _ScopeTabs({required this.scope, required this.onChanged});
+
+  static const _tabs = [
+    (_SummaryScope.month, 'Bulan ini'),
+    (_SummaryScope.year, 'Tahun ini'),
+    (_SummaryScope.all, 'Semua'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      label: 'Periode ringkasan',
+      child: SizedBox(
+        height: 46,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final segmentWidth = constraints.maxWidth / _tabs.length;
+            return Material(
+              color: Colors.transparent,
+              child: Stack(
+                children: [
+                  Row(
+                    children: [
+                      for (final (tabScope, label) in _tabs)
+                        Expanded(
+                          child: _ScopeTab(
+                            label: label,
+                            selected: tabScope == scope,
+                            onTap: () => _select(tabScope),
+                          ),
+                        ),
+                    ],
+                  ),
+                  AnimatedPositioned(
+                    left: scope.index * segmentWidth + 16,
+                    bottom: 0,
+                    width: segmentWidth - 32,
+                    height: 3,
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: HavColors.ink,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _select(_SummaryScope tabScope) {
+    if (tabScope == scope) return;
+    HapticFeedback.selectionClick();
+    onChanged(tabScope);
+  }
+}
+
+class _ScopeTab extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
-  const _ScopeOption({
+  const _ScopeTab({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -568,32 +876,21 @@ class _ScopeOption extends StatelessWidget {
       label: label,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: selected ? HavColors.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: HavColors.ink.withValues(alpha: 0.08),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Text(
-            label,
+        borderRadius: BorderRadius.circular(8),
+        splashColor: HavColors.ink.withValues(alpha: 0.06),
+        highlightColor: Colors.transparent,
+        child: Center(
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOutCubic,
             style: TextStyle(
               fontFamily: 'Inter',
-              fontSize: 11,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              fontSize: 14,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: selected ? HavColors.ink : HavColors.inkSecondary,
+              height: 1,
             ),
+            child: Text(label),
           ),
         ),
       ),
@@ -603,14 +900,15 @@ class _ScopeOption extends StatelessWidget {
 
 class _SummaryBento extends StatelessWidget {
   final _SummaryStats stats;
+  final String emptyLabel;
 
-  const _SummaryBento({required this.stats});
+  const _SummaryBento({required this.stats, required this.emptyLabel});
 
   @override
   Widget build(BuildContext context) {
     final intensityRatio = (stats.avgWorkRateMpm / 115.0).clamp(0.0, 1.0);
     final intensityLabel = stats.count == 0
-        ? 'Belum ada laga bulan ini'
+        ? emptyLabel
         : stats.avgWorkRateMpm >= _highIntensityMpm
         ? 'Intensitas tinggi'
         : stats.avgWorkRateMpm >= 80
@@ -653,6 +951,7 @@ class _SummaryBento extends StatelessWidget {
                       HavUnitNumber(
                         value: (stats.totalDistanceM / 1000).toStringAsFixed(2),
                         unit: 'km',
+                        animate: true,
                       ),
                       const Spacer(),
                       const SizedBox(height: 8),
@@ -699,21 +998,38 @@ class _SummaryBento extends StatelessWidget {
                       HavUnitNumber(
                         value: stats.avgWorkRateMpm.toStringAsFixed(1),
                         unit: 'm/min',
+                        animate: true,
                       ),
                       const Spacer(),
                       const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: intensityRatio,
-                          minHeight: 5,
-                          backgroundColor: HavColors.border,
-                          valueColor: AlwaysStoppedAnimation(
-                            stats.avgWorkRateMpm >= _highIntensityMpm
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          HavAnimatedBar(
+                            value: intensityRatio,
+                            color: stats.avgWorkRateMpm >= _highIntensityMpm
                                 ? HavColors.positiveInk
                                 : HavColors.sage,
+                            height: 6,
                           ),
-                        ),
+                          // Threshold tick at 100 m/min of the 115 gauge.
+                          // Alignment avoids LayoutBuilder (illegal inside
+                          // the surrounding IntrinsicHeight).
+                          Align(
+                            alignment: Alignment(
+                              -1 + 2 * (_highIntensityMpm / 115.0),
+                              0,
+                            ),
+                            child: Container(
+                              width: 1.5,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: HavColors.ink.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 5),
                       Text(
@@ -928,6 +1244,8 @@ class _TrendChartCard extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(right: 10, top: 6),
                 child: LineChart(
+                  duration: const Duration(milliseconds: 900),
+                  curve: Curves.easeOutCubic,
                   LineChartData(
                     minY: minY,
                     maxY: maxY,
@@ -945,10 +1263,8 @@ class _TrendChartCard extends StatelessWidget {
                       show: true,
                       drawVerticalLine: false,
                       horizontalInterval: yInterval,
-                      getDrawingHorizontalLine: (_) => const FlLine(
-                        color: HavColors.border,
-                        strokeWidth: 1,
-                      ),
+                      getDrawingHorizontalLine: (_) =>
+                          const FlLine(color: HavColors.border, strokeWidth: 1),
                     ),
                     borderData: FlBorderData(show: false),
                     lineTouchData: LineTouchData(
@@ -1041,20 +1357,31 @@ class _TrendChartCard extends StatelessWidget {
                         isCurved: true,
                         curveSmoothness: 0.28,
                         preventCurveOverShooting: true,
-                        color: HavColors.sage,
-                        barWidth: 2.8,
+                        gradient: const LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [HavColors.sage, HavColors.positiveInk],
+                        ),
+                        barWidth: 3,
+                        shadow: Shadow(
+                          color: HavColors.sage.withValues(alpha: 0.35),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
                         isStrokeCapRound: true,
                         dotData: FlDotData(
                           show: true,
                           getDotPainter: (spot, _, _, index) {
                             final isLatest = index == trend.length - 1;
                             return FlDotCirclePainter(
-                              radius: isLatest ? 5 : 3.2,
+                              radius: isLatest ? 6 : 3.2,
                               color: isLatest
                                   ? HavColors.ink
                                   : HavColors.surface,
-                              strokeWidth: isLatest ? 2.5 : 2,
-                              strokeColor: HavColors.sage,
+                              strokeWidth: isLatest ? 3 : 2,
+                              strokeColor: isLatest
+                                  ? HavColors.sage
+                                  : HavColors.positiveInk,
                             );
                           },
                         ),

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,6 +31,7 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
   late List<TextEditingController> _lat;
   late List<TextEditingController> _lon;
   bool _saving = false;
+  int? _locatingCorner;
   String? _error;
 
   @override
@@ -104,12 +106,15 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
       final corners = [
         for (final p in pts) [p.latitude, p.longitude],
       ];
-      await ref.read(repositoryProvider).saveVenue(
+      final dimensions = VenueCorners(corners).dimensionsM;
+      await ref
+          .read(repositoryProvider)
+          .saveVenue(
             id: widget.venue?.id,
             name: _name.text.trim(),
             format: _format.code,
-            lengthM: _format.lengthM,
-            widthM: _format.widthM,
+            lengthM: dimensions.lengthM,
+            widthM: dimensions.widthM,
             corners: VenueCorners(corners),
           );
       if (mounted) Navigator.of(context).pop();
@@ -123,16 +128,52 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
     }
   }
 
+  Future<void> _captureLocation(int index) async {
+    setState(() => _locatingCorner = index);
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw StateError('Aktifkan layanan lokasi/GPS pada perangkat.');
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied) {
+        throw StateError('Izin lokasi belum diberikan.');
+      }
+      if (permission == LocationPermission.deniedForever) {
+        throw StateError('Izin lokasi ditolak permanen. Ubah di Pengaturan.');
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.best,
+        ),
+      );
+      if (!mounted) return;
+      _lat[index].text = position.latitude.toStringAsFixed(7);
+      _lon[index].text = position.longitude.toStringAsFixed(7);
+      setState(() => _error = null);
+    } catch (e) {
+      if (mounted)
+        setState(() => _error = e.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _locatingCorner = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final corners = _parsedCorners();
+    final dimensions = corners == null
+        ? null
+        : VenueCorners([
+            for (final point in corners) [point.latitude, point.longitude],
+          ]).dimensionsM;
     final isEdit = widget.venue != null;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(isEdit ? 'Edit Venue' : 'Tambah Venue'),
-      ),
+      appBar: AppBar(title: Text(isEdit ? 'Edit Venue' : 'Tambah Venue')),
       body: HavPageBody(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -173,6 +214,11 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
                           ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Ukuran venue diambil dari 4 titik GPS, bukan dari format ini.',
+                      style: theme.textTheme.bodySmall,
+                    ),
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -183,7 +229,9 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'Dimensi standar: ${_format.lengthM.round()} × ${_format.widthM.round()} m',
+                          corners == null
+                              ? 'Dimensi aktual dihitung dari koordinat sudut'
+                              : 'Dimensi aktual: ${dimensions!.lengthM.toStringAsFixed(1)} × ${dimensions!.widthM.toStringAsFixed(1)} m',
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontFeatures: const [
                               ui.FontFeature.tabularFigures(),
@@ -238,9 +286,27 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            'Sudut ${_cornerHints[i]}',
-                            style: theme.textTheme.titleSmall,
+                          Expanded(
+                            child: Text(
+                              'Sudut ${_cornerHints[i]}',
+                              style: theme.textTheme.titleSmall,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip:
+                                'Ambil lokasi GPS sekarang untuk ${_cornerLabels[i]}',
+                            onPressed: _locatingCorner == null
+                                ? () => _captureLocation(i)
+                                : null,
+                            icon: _locatingCorner == i
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.my_location_rounded),
                           ),
                         ],
                       ),
@@ -441,9 +507,7 @@ class _FormatOptionPill extends StatelessWidget {
       child: Material(
         color: selected ? HavColors.ink : HavColors.background,
         shape: StadiumBorder(
-          side: BorderSide(
-            color: selected ? HavColors.ink : HavColors.border,
-          ),
+          side: BorderSide(color: selected ? HavColors.ink : HavColors.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

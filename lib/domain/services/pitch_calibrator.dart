@@ -15,20 +15,29 @@ class VenueCorners {
   factory VenueCorners.fromVenue(Venue v) {
     final raw = jsonDecode(v.cornersJson) as List;
     return VenueCorners([
-      for (final c in raw)
-        [(c as List)[0].toDouble(), c[1].toDouble()],
+      for (final c in raw) [(c as List)[0].toDouble(), c[1].toDouble()],
     ]);
   }
 
   factory VenueCorners.parse(String json) {
     final raw = jsonDecode(json) as List;
     return VenueCorners([
-      for (final c in raw)
-        [(c as List)[0].toDouble(), c[1].toDouble()],
+      for (final c in raw) [(c as List)[0].toDouble(), c[1].toDouble()],
     ]);
   }
 
   String toJson() => jsonEncode(corners);
+
+  /// Approximate field dimensions from the four surveyed edges.
+  ({double lengthM, double widthM}) get dimensionsM {
+    if (corners.length != 4) return (lengthM: 0, widthM: 0);
+    double edge(int a, int b) =>
+        haversineM(corners[a][0], corners[a][1], corners[b][0], corners[b][1]);
+    return (
+      lengthM: (edge(0, 1) + edge(3, 2)) / 2,
+      widthM: (edge(0, 3) + edge(1, 2)) / 2,
+    );
+  }
 }
 
 class PitchCalibrator {

@@ -12,11 +12,15 @@ import '../../core/utils/format.dart';
 import '../../data/local/database.dart';
 import '../../data/local/match_store.dart';
 import '../../data/repository.dart';
+import '../../domain/models/attack_direction.dart';
 import '../../domain/models/match_metrics.dart';
 import '../../domain/models/track_point.dart';
+import '../../domain/services/pitch_calibrator.dart';
 import '../../providers.dart';
 import 'heatmap_tab.dart';
 import 'pitch_painters.dart';
+import 'attack_direction_badge.dart';
+import 'match_recap_export_screen.dart';
 
 const _speedZoneColors = [
   HavColors.inkSecondary,
@@ -147,7 +151,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               ),
               title: Text(v.name),
               subtitle: Text(
-                '${pitchFormatFromCode(v.format).label} • ${v.lengthM.round()}×${v.widthM.round()} m',
+                '${pitchFormatFromCode(v.format).label} • ${_venueDimensionsLabel(v)}',
               ),
               onTap: () => Navigator.pop(ctx, v),
             ),
@@ -192,9 +196,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memasang venue: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Gagal memasang venue: $e')));
       }
     }
   }
@@ -347,6 +350,19 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           ),
           actions: [
             IconButton(
+              tooltip: 'Export Match Recap',
+              icon: const Icon(Icons.download_for_offline_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => MatchRecapExportScreen(
+                    match: match,
+                    metrics: metrics,
+                    cache: _cache,
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
               tooltip: 'Atur venue',
               icon: const Icon(Icons.stadium_outlined),
               onPressed: () => _assignVenue(match, venues),
@@ -401,9 +417,36 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   dividerColor: Colors.transparent,
                   splashBorderRadius: BorderRadius.circular(999),
                   tabs: const [
-                    Tab(text: 'Overview'),
-                    Tab(text: 'Heatmap'),
-                    Tab(text: '2D Replay'),
+                    Tab(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.dashboard_rounded, size: 16),
+                          SizedBox(width: 6),
+                          Text('Overview'),
+                        ],
+                      ),
+                    ),
+                    Tab(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.whatshot_rounded, size: 16),
+                          SizedBox(width: 6),
+                          Text('Heatmap'),
+                        ],
+                      ),
+                    ),
+                    Tab(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.play_circle_rounded, size: 16),
+                          SizedBox(width: 6),
+                          Text('2D Replay'),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -429,6 +472,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               _ReplayTab(
                 cache: _cache,
                 hasVenue: venue != null && _cacheLoaded,
+                direction: attackDirectionFromCode(match.attackDirection),
+                aspectRatio: _venueAspectRatio(venue),
               ),
             ],
           ),
@@ -506,6 +551,7 @@ class _EditMatchDialogState extends State<_EditMatchDialog> {
         assists: parse(_assists),
         rating: parsedRating,
         notes: _notes.text.trim(),
+        attackDirection: attackDirectionFromCode(widget.match.attackDirection),
       ),
     );
   }
@@ -780,6 +826,14 @@ class _OverviewTab extends StatelessWidget {
                           fmtKm(m.sprintDistanceM),
                           style: theme.textTheme.bodySmall,
                         ),
+                        const SizedBox(height: 8),
+                        HavAnimatedBar(
+                          value: m.totalDistanceM > 0
+                              ? m.sprintDistanceM / m.totalDistanceM
+                              : 0,
+                          color: HavColors.heatMid,
+                          height: 6,
+                        ),
                       ],
                     ),
                   ),
@@ -833,6 +887,12 @@ class _OverviewTab extends StatelessWidget {
                           'Avg ${fmtSpeedKmh(m.avgSpeedKmh)}',
                           style: theme.textTheme.bodySmall,
                         ),
+                        const SizedBox(height: 8),
+                        HavAnimatedBar(
+                          value: (m.activeDurationSec / 5400).clamp(0.0, 1.0),
+                          color: HavColors.sage,
+                          height: 6,
+                        ),
                       ],
                     ),
                   ),
@@ -868,10 +928,7 @@ class _OverviewTab extends StatelessWidget {
         ),
         if (match.notes.trim().isNotEmpty) ...[
           const SizedBox(height: 22),
-          const StaggerItem(
-            index: 3,
-            child: SectionHeader('Catatan'),
-          ),
+          const StaggerItem(index: 3, child: SectionHeader('Catatan')),
           StaggerItem(
             index: 4,
             child: HavCard(
@@ -901,45 +958,45 @@ class _OverviewTab extends StatelessWidget {
               children: [
                 _halfRow(theme, '', 'Babak 1', 'Babak 2', header: true),
                 const Divider(height: 12),
-                _halfRow(
+                _halfCompare(
                   theme,
                   'Jarak',
-                  fmtKm(m.half1.distanceM),
-                  fmtKm(m.half2.distanceM),
+                  m.half1.distanceM,
+                  m.half2.distanceM,
                 ),
-                _halfRow(
+                _halfCompare(
                   theme,
                   'Work Rate',
-                  fmtMpm(m.half1.workRateMpm),
-                  fmtMpm(m.half2.workRateMpm),
+                  m.half1.workRateMpm,
+                  m.half2.workRateMpm,
                 ),
-                _halfRow(
+                _halfCompare(
                   theme,
                   'HSR',
-                  fmtKm(m.half1.hsrDistanceM),
-                  fmtKm(m.half2.hsrDistanceM),
+                  m.half1.hsrDistanceM,
+                  m.half2.hsrDistanceM,
                 ),
-                _halfRow(
+                _halfCompare(
                   theme,
                   'Sprint',
-                  '${m.half1.sprintCount}x',
-                  '${m.half2.sprintCount}x',
+                  m.half1.sprintCount.toDouble(),
+                  m.half2.sprintCount.toDouble(),
                 ),
-                _halfRow(
+                _halfCompare(
                   theme,
                   'Top Speed',
-                  fmtSpeedKmh(m.half1.topSpeedKmh),
-                  fmtSpeedKmh(m.half2.topSpeedKmh),
+                  m.half1.topSpeedKmh,
+                  m.half2.topSpeedKmh,
                 ),
-                _halfRow(
+                _halfCompare(
                   theme,
                   'Avg HR',
-                  m.half1.avgHr == null
+                  m.half1.avgHr ?? 0,
+                  m.half2.avgHr ?? 0,
+                  display: (v, isFirst) =>
+                      (isFirst ? m.half1.avgHr : m.half2.avgHr) == null
                       ? '-'
-                      : '${m.half1.avgHr!.round()} bpm',
-                  m.half2.avgHr == null
-                      ? '-'
-                      : '${m.half2.avgHr!.round()} bpm',
+                      : '${v.round()} bpm',
                 ),
                 const Divider(height: 20),
                 Row(
@@ -966,10 +1023,7 @@ class _OverviewTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
-        const StaggerItem(
-          index: 5,
-          child: SectionHeader('Zona Kecepatan'),
-        ),
+        const StaggerItem(index: 5, child: SectionHeader('Zona Kecepatan')),
         StaggerItem(
           index: 6,
           child: HavCard(
@@ -991,10 +1045,7 @@ class _OverviewTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
-        const StaggerItem(
-          index: 7,
-          child: SectionHeader('Zona Detak Jantung'),
-        ),
+        const StaggerItem(index: 7, child: SectionHeader('Zona Detak Jantung')),
         StaggerItem(
           index: 8,
           child: HavCard(
@@ -1030,6 +1081,37 @@ class _OverviewTab extends StatelessWidget {
                     ],
                   ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _halfCompare(
+    ThemeData theme,
+    String label,
+    double a,
+    double b, {
+    String Function(double value, bool isFirst)? display,
+  }) {
+    String fmt(double v, bool isFirst) {
+      if (display != null) return display(v, isFirst);
+      return switch (label) {
+        'Jarak' || 'HSR' => fmtKm(v),
+        'Work Rate' => fmtMpm(v),
+        'Sprint' => '${v.round()}x',
+        'Top Speed' => fmtSpeedKmh(v),
+        _ => '$v',
+      };
+    }
+
+    final total = a + b;
+    final share1 = total > 0 ? (a / total).clamp(0.0, 1.0) : 0.5;
+    return Column(
+      children: [
+        _halfRow(theme, label, fmt(a, true), fmt(b, false)),
+        Padding(
+          padding: const EdgeInsets.only(left: 2, right: 2, bottom: 8),
+          child: _HalfSplitBar(share1: share1),
         ),
       ],
     );
@@ -1119,11 +1201,61 @@ class _OverviewTab extends StatelessWidget {
   }
 }
 
+/// Proportional B1 (sage) vs B2 (ink) bar; animated share, numbers stay
+/// in the adjacent [_halfRow] text so color never carries meaning alone.
+class _HalfSplitBar extends StatelessWidget {
+  final double share1;
+
+  const _HalfSplitBar({required this.share1});
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: reduce ? share1 : 0.5, end: share1),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 650),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: Row(
+          children: [
+            Expanded(
+              flex: (v * 1000).round().clamp(1, 1000),
+              child: Container(
+                height: 6,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [HavColors.sage, HavColors.positiveInk],
+                  ),
+                ),
+              ),
+            ),
+            Container(width: 2, height: 6, color: HavColors.surface),
+            Expanded(
+              flex: ((1 - v) * 1000).round().clamp(1, 1000),
+              child: Container(height: 6, color: HavColors.ink),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ReplayTab extends StatelessWidget {
   final TrackCache? cache;
   final bool hasVenue;
+  final AttackDirection direction;
+  final double aspectRatio;
 
-  const _ReplayTab({required this.cache, required this.hasVenue});
+  const _ReplayTab({
+    required this.cache,
+    required this.hasVenue,
+    required this.direction,
+    required this.aspectRatio,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1138,18 +1270,27 @@ class _ReplayTab extends StatelessWidget {
       return const EmptyState(
         icon: Icons.play_circle_outline_rounded,
         title: 'Replay membutuhkan venue',
-        message:
-            'Kalibrasi 4 sudut lapangan pada tab Heatmap atau Venues agar pergerakan dapat diproyeksikan ke kanvas 2D.',
+        message: 'Kalibrasi 4 sudut lapangan pada tab Heatmap atau Venues agar pergerakan dapat diproyeksikan ke kanvas 2D.',
       );
     }
-    return _ReplayView(points: pitched);
+    return _ReplayView(
+      points: pitched,
+      direction: direction,
+      aspectRatio: aspectRatio,
+    );
   }
 }
 
 class _ReplayView extends StatefulWidget {
   final List<TrackPoint> points;
+  final AttackDirection direction;
+  final double aspectRatio;
 
-  const _ReplayView({required this.points});
+  const _ReplayView({
+    required this.points,
+    required this.direction,
+    required this.aspectRatio,
+  });
 
   @override
   State<_ReplayView> createState() => _ReplayViewState();
@@ -1237,15 +1378,27 @@ class _ReplayViewState extends State<_ReplayView> {
             child: HavCard(
               padding: const EdgeInsets.all(8),
               child: AspectRatio(
-                aspectRatio: 105 / 68,
+                aspectRatio: widget.aspectRatio,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: CustomPaint(
-                    painter: PitchReplayPainter(
-                      player: Offset(current.x!, current.y!),
-                      trail: trail,
-                    ),
-                    child: const SizedBox.expand(),
+                  child: Stack(
+                    children: [
+                      CustomPaint(
+                        painter: PitchReplayPainter(
+                          player: Offset(current.x!, current.y!),
+                          trail: trail,
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: AttackDirectionBadge(
+                          direction: widget.direction,
+                          prefix: 'Serang ke',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1269,10 +1422,7 @@ class _ReplayViewState extends State<_ReplayView> {
                 label: 'HR',
                 value: current.hr == null ? '-' : '${current.hr!.round()} bpm',
               ),
-              HavStripMetric(
-                label: 'Jarak',
-                value: fmtKm(current.distanceM),
-              ),
+              HavStripMetric(label: 'Jarak', value: fmtKm(current.distanceM)),
             ],
           ),
         ),
@@ -1370,4 +1520,17 @@ class _ReplayViewState extends State<_ReplayView> {
       ],
     );
   }
+}
+
+String _venueDimensionsLabel(Venue venue) {
+  final dimensions = VenueCorners.fromVenue(venue).dimensionsM;
+  return '${dimensions.lengthM.round()}×${dimensions.widthM.round()} m';
+}
+
+double _venueAspectRatio(Venue? venue) {
+  if (venue == null) return 105 / 68;
+  final dimensions = VenueCorners.fromVenue(venue).dimensionsM;
+  return dimensions.widthM > 0
+      ? dimensions.lengthM / dimensions.widthM
+      : 105 / 68;
 }

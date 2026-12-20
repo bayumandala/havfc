@@ -9,6 +9,7 @@ import '../../core/constants/palette.dart';
 import '../../core/theme/widgets.dart';
 import '../../core/utils/format.dart';
 import '../../data/repository.dart';
+import '../../domain/models/attack_direction.dart';
 import '../../domain/models/match_metrics.dart';
 import '../../domain/services/analytics_engine.dart';
 import '../../providers.dart';
@@ -27,6 +28,7 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
   ProcessedImport? _processed;
   late RangeValues _splits;
   double _totalDuration = 1;
+  AttackDirection _attackDirection = AttackDirection.right;
 
   final _title = TextEditingController(text: 'Fun Football');
   final _position = TextEditingController();
@@ -143,6 +145,7 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
           assists: _intOf(_assists),
           rating: _ratingOf(_rating),
           notes: _notes.text.trim(),
+          attackDirection: _attackDirection,
         ),
         userId: userId,
       );
@@ -360,10 +363,56 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
               const SizedBox(height: 22),
               const StaggerItem(
                 index: 5,
-                child: SectionHeader('Split Babak'),
+                child: SectionHeader('Orientasi Serangan'),
               ),
               StaggerItem(
                 index: 6,
+                child: HavCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Pada Babak 1, tim Anda menyerang ke arah mana?',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Arah ini ditampilkan pada heatmap dan 2D replay.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 14),
+                      SegmentedButton<AttackDirection>(
+                        expandedInsets: EdgeInsets.zero,
+                        segments: [
+                          for (final direction in AttackDirection.values)
+                            ButtonSegment(
+                              value: direction,
+                              icon: Icon(
+                                direction == AttackDirection.left
+                                    ? Icons.arrow_back_rounded
+                                    : Icons.arrow_forward_rounded,
+                              ),
+                              label: Text(direction.label),
+                            ),
+                        ],
+                        selected: {_attackDirection},
+                        onSelectionChanged: _processing
+                            ? null
+                            : (selection) => setState(
+                                  () => _attackDirection = selection.first,
+                                ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              const StaggerItem(
+                index: 7,
+                child: SectionHeader('Split Babak'),
+              ),
+              StaggerItem(
+                index: 8,
                 child: HavCard(
                   child: SliderTheme(
                     data: SliderTheme.of(context).copyWith(
@@ -429,7 +478,7 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
               ),
               const SizedBox(height: 22),
               StaggerItem(
-                index: 7,
+                index: 9,
                 child: SizedBox(
                   width: double.infinity,
                   child: BouncyTap(

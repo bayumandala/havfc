@@ -40,6 +40,7 @@ void main() {
     final match = Match(
       id: 'm1',
       userId: 'local',
+      attackDirection: 'right',
       playedAt: now,
       title: 'Fun Football',
       position: 'CM',

@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../core/constants/defaults.dart';
 import '../domain/models/match_metrics.dart';
+import '../domain/models/attack_direction.dart';
 import '../domain/models/track_point.dart';
 import '../domain/services/analytics_engine.dart';
 import '../domain/services/pitch_calibrator.dart';
@@ -22,6 +23,7 @@ class MatchFormData {
   final int assists;
   final double? rating;
   final String notes;
+  final AttackDirection attackDirection;
 
   const MatchFormData({
     required this.title,
@@ -32,6 +34,7 @@ class MatchFormData {
     this.assists = 0,
     this.rating,
     this.notes = '',
+    this.attackDirection = AttackDirection.right,
   });
 }
 
@@ -132,6 +135,7 @@ class HavfcRepository {
           id: Value(id),
           userId: Value(userId),
           venueId: Value(venue?.id),
+          attackDirection: Value(form.attackDirection.code),
           playedAt: Value(playedAt.toUtc()),
           title: Value(form.title),
           position: Value(form.position),
@@ -168,6 +172,7 @@ class HavfcRepository {
         assists: Value(form.assists),
         rating: Value(form.rating),
         notes: Value(form.notes),
+        attackDirection: Value(form.attackDirection.code),
         updatedAt: Value(DateTime.now().toUtc()),
         syncStatus: const Value('pending_upload'),
       ),

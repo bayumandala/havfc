@@ -24,6 +24,7 @@ Match _match({
   id: id,
   userId: 'local',
   venueId: venueId,
+  attackDirection: 'right',
   playedAt: playedAt,
   title: title,
   position: 'CM',
@@ -62,10 +63,7 @@ Widget _pumpHome(List<Match> matches, {List<Venue> venues = const []}) {
       matchesProvider.overrideWith((ref) => Stream.value(matches)),
       venuesProvider.overrideWith((ref) => Stream.value(venues)),
     ],
-    child: MaterialApp(
-      theme: AppTheme.light(),
-      home: const HomeScreen(),
-    ),
+    child: MaterialApp(theme: AppTheme.light(), home: const HomeScreen()),
   );
 }
 
@@ -112,11 +110,18 @@ void main() {
       scoreAgainst: 2,
     );
 
-    await tester.pumpWidget(_pumpHome([oldMatch1, oldMatch2], venues: [_venue()]));
+    await tester.pumpWidget(
+      _pumpHome([oldMatch1, oldMatch2], venues: [_venue()]),
+    );
     await tester.pumpAndSettle();
 
-    // Auto-falls back to all-time when current month is empty.
-    expect(find.text('Ringkasan Semua Waktu'), findsOneWidget);
+    // Auto-falls back past the empty current month (year, then all-time);
+    // either way both October 2026 matches are in scope here.
+    expect(
+      find.bySemanticsLabel(RegExp(r'^(Tahun \d{4}|Semua waktu)$')),
+      findsOneWidget,
+    );
+    expect(find.text('2 laga'), findsOneWidget);
     expect(find.text('MENANG'), findsOneWidget);
     expect(find.text('Pertandingan Terakhir'), findsOneWidget);
     expect(find.text('Derby Sabtu'), findsOneWidget);
@@ -124,8 +129,23 @@ void main() {
     await tester.tap(find.text('Bulan ini'));
     await tester.pumpAndSettle();
     expect(find.text('Belum ada laga bulan ini'), findsOneWidget);
+    expect(find.text('0 laga'), findsOneWidget);
+    // Year tab hinges in the current-year label; both matches count only
+    // when the test runs inside 2026.
+    await tester.tap(find.text('Tahun ini'));
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel('Tahun ${DateTime.now().year}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(DateTime.now().year == 2026 ? '2 laga' : '0 laga'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Semua'));
     await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Semua waktu'), findsOneWidget);
+    expect(find.text('2 laga'), findsOneWidget);
 
     // Scroll down to verify trend chart and previous match history.
     await tester.scrollUntilVisible(

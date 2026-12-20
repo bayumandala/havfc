@@ -7,6 +7,7 @@ import '../../core/constants/defaults.dart';
 import '../../core/constants/palette.dart';
 import '../../core/theme/widgets.dart';
 import '../../data/local/database.dart';
+import '../../domain/services/pitch_calibrator.dart';
 import '../../providers.dart';
 import 'venue_edit_screen.dart';
 
@@ -14,9 +15,8 @@ class VenuesScreen extends ConsumerWidget {
   const VenuesScreen({super.key});
 
   void _openVenueEdit(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const VenueEditScreen()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const VenueEditScreen()));
   }
 
   @override
@@ -51,7 +51,9 @@ class VenuesScreen extends ConsumerWidget {
             final countMini = venues
                 .where((v) => v.format == 'mini_soccer')
                 .length;
-            final countFutsal = venues.where((v) => v.format == 'futsal').length;
+            final countFutsal = venues
+                .where((v) => v.format == 'futsal')
+                .length;
 
             return RefreshIndicator(
               color: HavColors.ink,
@@ -105,10 +107,7 @@ class VenuesScreen extends ConsumerWidget {
                             const SizedBox(height: 12),
                             HavHeroStatRow(
                               stats: [
-                                HavHeroStat(
-                                  label: '11v11',
-                                  value: '$count11',
-                                ),
+                                HavHeroStat(label: '11v11', value: '$count11'),
                                 HavHeroStat(
                                   label: 'Mini Soccer',
                                   value: '$countMini',
@@ -142,15 +141,13 @@ class VenuesScreen extends ConsumerWidget {
                             _VenueGuideStep(
                               icon: Icons.pin_drop_rounded,
                               title: 'Tandai 4 sudut GPS',
-                              subtitle:
-                                  'Simpan koordinat TL, TR, BR, dan BL satu kali.',
+                              subtitle: 'Simpan koordinat TL, TR, BR, dan BL satu kali.',
                             ),
                             Divider(height: 1),
                             _VenueGuideStep(
                               icon: Icons.my_location_rounded,
                               title: 'Auto-detection otomatis',
-                              subtitle:
-                                  'Match baru langsung diproyeksikan ke lapangan yang cocok.',
+                              subtitle: 'Match baru langsung diproyeksikan ke lapangan yang cocok.',
                             ),
                           ],
                         ),
@@ -228,6 +225,7 @@ class _VenueTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final format = pitchFormatFromCode(venue.format);
+    final dimensions = VenueCorners.fromVenue(venue).dimensionsM;
     return BouncyTap(
       pressedScale: 0.98,
       child: HavCard(
@@ -290,7 +288,7 @@ class _VenueTile extends ConsumerWidget {
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              '${venue.lengthM.round()}×${venue.widthM.round()} m',
+                              '${dimensions.lengthM.round()}×${dimensions.widthM.round()} m',
                               style: theme.textTheme.labelSmall?.copyWith(
                                 fontFeatures: const [
                                   ui.FontFeature.tabularFigures(),

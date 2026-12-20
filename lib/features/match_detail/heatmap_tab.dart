@@ -11,7 +11,9 @@ import '../../core/theme/widgets.dart';
 import '../../data/local/database.dart';
 import '../../data/local/match_store.dart';
 import '../../domain/services/pitch_calibrator.dart';
+import '../../domain/models/attack_direction.dart';
 import '../../providers.dart';
+import 'attack_direction_badge.dart';
 import 'pitch_painters.dart';
 
 const _cornerLabels = ['TL', 'TR', 'BR', 'BL'];
@@ -98,7 +100,8 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
     ];
     if (PitchCalibrator.homographyFor(cornersLatLon) == null) {
       setState(
-        () => _error = 'Titik sudut tidak valid (segaris). Ulangi plot 4 titik.',
+        () =>
+            _error = 'Titik sudut tidak valid (segaris). Ulangi plot 4 titik.',
       );
       return;
     }
@@ -108,11 +111,12 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
     });
     try {
       final repo = ref.read(repositoryProvider);
+      final dimensions = VenueCorners(cornersLatLon).dimensionsM;
       final id = await repo.saveVenue(
         name: name,
         format: _format.code,
-        lengthM: _format.lengthM,
-        widthM: _format.widthM,
+        lengthM: dimensions.lengthM,
+        widthM: dimensions.widthM,
         corners: VenueCorners(cornersLatLon),
       );
       final venues = await repo.allVenues();
@@ -168,8 +172,7 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
       return const EmptyState(
         icon: Icons.route_rounded,
         title: 'Data pergerakan tidak tersedia',
-        message:
-            'Cache track match ini tidak ditemukan. Impor ulang file .FIT/.GPX.',
+        message: 'Cache track match ini tidak ditemukan. Impor ulang file .FIT/.GPX.',
       );
     }
     final venue = widget.venue;
@@ -183,6 +186,8 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
   Widget _buildHeatmap(BuildContext context, TrackCache cache, Venue venue) {
     final theme = Theme.of(context);
     final format = pitchFormatFromCode(venue.format);
+    final dimensions = VenueCorners.fromVenue(venue).dimensionsM;
+    final direction = attackDirectionFromCode(widget.match.attackDirection);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
@@ -209,7 +214,7 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        '${venue.lengthM.round()}×${venue.widthM.round()} m',
+                        '${dimensions.lengthM.round()}×${dimensions.widthM.round()} m',
                         style: theme.textTheme.labelSmall,
                       ),
                     ],
@@ -223,11 +228,48 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
         const SizedBox(height: 12),
         StaggerItem(
           index: 1,
+          child: HavCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                const HavIconBadge(
+                  icon: Icons.near_me_rounded,
+                  size: 38,
+                  iconSize: 19,
+                  radius: 12,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Orientasi serangan',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Sisi lapangan kiri dan kanan',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                AttackDirectionBadge(direction: direction),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        StaggerItem(
+          index: 2,
           child: RepaintBoundary(
             child: HavCard(
               padding: const EdgeInsets.all(8),
               child: AspectRatio(
-                aspectRatio: 105 / 68,
+                aspectRatio: dimensions.widthM > 0
+                    ? dimensions.lengthM / dimensions.widthM
+                    : 105 / 68,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(14),
                   child: CustomPaint(
@@ -245,7 +287,7 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
         ),
         const SizedBox(height: 12),
         StaggerItem(
-          index: 2,
+          index: 3,
           child: HavCard(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -367,7 +409,9 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
                           ),
                           if (_plot.length >= 2)
                             Polyline(
-                              points: complete ? [..._plot, _plot.first] : _plot,
+                              points: complete
+                                  ? [..._plot, _plot.first]
+                                  : _plot,
                               strokeWidth: 3,
                               color: HavColors.background,
                               borderColor: HavColors.ink,

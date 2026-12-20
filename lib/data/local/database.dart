@@ -28,6 +28,8 @@ class Matches extends Table {
   TextColumn get id => text()();
   TextColumn get userId => text().withDefault(const Constant('local'))();
   TextColumn get venueId => text().nullable()();
+  TextColumn get attackDirection =>
+      text().withDefault(const Constant('right'))();
   DateTimeColumn get playedAt => dateTime()();
   TextColumn get title => text()();
   TextColumn get position => text().withDefault(const Constant(''))();
@@ -59,8 +61,18 @@ class Matches extends Table {
 @DriftDatabase(tables: [Venues, Matches])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-      : super(executor ?? driftDatabase(name: 'havfc'));
+    : super(executor ?? driftDatabase(name: 'havfc'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(matches, matches.attackDirection);
+      }
+    },
+  );
 }

@@ -48,10 +48,12 @@ dependencies:
   uuid: ^4.7.0
   intl: ^0.20.3
   flutter_map: ^8.4.0
+  geolocator: ^14.1.2
   latlong2: ^0.10.1
   archive: ^4.7.1
   drift_flutter: ^0.3.1
   shared_preferences: ^2.5.6
+  gal: ^3.0.2
 
 dev_dependencies:
   flutter_test:
