@@ -4,11 +4,13 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:gal/gal.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/local/database.dart';
 import '../../data/local/match_store.dart';
+import '../../domain/models/attack_direction.dart';
 import '../../domain/models/match_metrics.dart';
 import 'pitch_painters.dart';
 
@@ -75,6 +77,10 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
         widget.match.avgHr != null;
     return MatchRecapPainter(
       title: _titleController.text,
+      startDateLabel: DateFormat(
+        'dd-MMM HH:mm',
+        'en_US',
+      ).format(widget.match.playedAt.toLocal()),
       vignette: _vignette,
       photo: _withPhoto ? _photo : null,
       durationMinutes: widget.match.durationSec / 60,
@@ -91,6 +97,7 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
       sprints: hasMatchData
           ? (widget.metrics?.sprintCount ?? widget.match.sprintCount)
           : 24,
+      attackDirection: attackDirectionFromCode(widget.match.attackDirection),
       heatmap: widget.cache?.kde ?? _sampleHeatmap,
       heatmapCols: widget.cache?.kdeCols ?? 12,
       heatmapRows: widget.cache?.kdeRows ?? 18,
@@ -489,6 +496,7 @@ class _CheckerboardPainter extends CustomPainter {
 
 class MatchRecapPainter extends CustomPainter {
   final String title;
+  final String startDateLabel;
   final bool vignette;
   final ui.Image? photo;
   final double durationMinutes;
@@ -496,12 +504,14 @@ class MatchRecapPainter extends CustomPainter {
   final double topSpeed;
   final double? avgHr;
   final int sprints;
+  final AttackDirection attackDirection;
   final List<double> heatmap;
   final int heatmapCols;
   final int heatmapRows;
 
   const MatchRecapPainter({
     required this.title,
+    required this.startDateLabel,
     required this.vignette,
     required this.photo,
     required this.durationMinutes,
@@ -509,6 +519,7 @@ class MatchRecapPainter extends CustomPainter {
     required this.topSpeed,
     required this.avgHr,
     required this.sprints,
+    required this.attackDirection,
     required this.heatmap,
     required this.heatmapCols,
     required this.heatmapRows,
@@ -587,9 +598,17 @@ class MatchRecapPainter extends CustomPainter {
         line: i,
       );
     }
+    _text(
+      canvas,
+      startDateLabel,
+      const Offset(68, 418),
+      size: 34,
+      weight: FontWeight.w600,
+      color: _muted,
+    );
 
     final pill = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(64, 520, 440, 68),
+      const Rect.fromLTWH(64, 488, 440, 68),
       const Radius.circular(999),
     );
     canvas.drawRRect(pill, Paint()..color = const Color(0xA61E302A));
@@ -600,11 +619,11 @@ class MatchRecapPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );
-    canvas.drawCircle(const Offset(94, 554), 8, Paint()..color = _sage);
+    canvas.drawCircle(const Offset(94, 522), 8, Paint()..color = _sage);
     _text(
       canvas,
       '${durationMinutes.round()} MIN  •  FULL TIME',
-      const Offset(118, 534),
+      const Offset(118, 502),
       size: 25,
       weight: FontWeight.w700,
     );
@@ -635,18 +654,26 @@ class MatchRecapPainter extends CustomPainter {
     const pitch = Rect.fromLTWH(96, 1246, 340, 488);
     canvas.save();
     canvas.clipRRect(RRect.fromRectAndRadius(pitch, const Radius.circular(8)));
-    final cellW = pitch.width / math.max(1, heatmapCols);
-    final cellH = pitch.height / math.max(1, heatmapRows);
+    final displayCols = heatmapRows;
+    final displayRows = heatmapCols;
+    final cellW = pitch.width / math.max(1, displayCols);
+    final cellH = pitch.height / math.max(1, displayRows);
     if (heatmap.length == heatmapCols * heatmapRows) {
-      for (var row = 0; row < heatmapRows; row++) {
-        for (var col = 0; col < heatmapCols; col++) {
-          final value = heatmap[row * heatmapCols + col];
+      for (var sourceRow = 0; sourceRow < heatmapRows; sourceRow++) {
+        for (var sourceCol = 0; sourceCol < heatmapCols; sourceCol++) {
+          final value = heatmap[sourceRow * heatmapCols + sourceCol];
           if (value < 0.055) continue;
+          final displayRow = attackDirection == AttackDirection.right
+              ? heatmapCols - 1 - sourceCol
+              : sourceCol;
+          final displayCol = attackDirection == AttackDirection.right
+              ? sourceRow
+              : heatmapRows - 1 - sourceRow;
           final color = heatColor(value);
           canvas.drawCircle(
             Offset(
-              pitch.left + (col + 0.5) * cellW,
-              pitch.top + (row + 0.5) * cellH,
+              pitch.left + (displayCol + 0.5) * cellW,
+              pitch.top + (displayRow + 0.5) * cellH,
             ),
             math.min(cellW, cellH) * (0.28 + value * 0.65),
             Paint()
@@ -667,33 +694,41 @@ class MatchRecapPainter extends CustomPainter {
       ..strokeWidth = 2.2;
     canvas.drawRect(r, line);
     canvas.drawLine(
-      Offset(r.center.dx, r.top),
-      Offset(r.center.dx, r.bottom),
+      Offset(r.left, r.center.dy),
+      Offset(r.right, r.center.dy),
       line,
     );
-    canvas.drawCircle(r.center, r.height * 0.095, line);
-    final boxH = r.height * 0.16;
-    final boxW = r.width * 0.23;
-    final goalH = r.height * 0.07;
-    final goalW = r.width * 0.09;
+    canvas.drawCircle(r.center, r.width * 0.135, line);
+    final boxH = r.height * (16.5 / 105);
+    final boxW = r.width * (40.32 / 68);
+    final goalH = r.height * (5.5 / 105);
+    final goalW = r.width * (18.32 / 68);
     canvas.drawRect(
-      Rect.fromLTWH(r.left, r.center.dy - boxH / 2, boxW, boxH),
-      line,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(r.right - boxW, r.center.dy - boxH / 2, boxW, boxH),
+      Rect.fromLTWH(r.center.dx - boxW / 2, r.top, boxW, boxH),
       line,
     );
     canvas.drawRect(
-      Rect.fromLTWH(r.left, r.center.dy - goalH / 2, goalW, goalH),
+      Rect.fromLTWH(r.center.dx - boxW / 2, r.bottom - boxH, boxW, boxH),
       line,
     );
     canvas.drawRect(
-      Rect.fromLTWH(r.right - goalW, r.center.dy - goalH / 2, goalW, goalH),
+      Rect.fromLTWH(r.center.dx - goalW / 2, r.top, goalW, goalH),
       line,
     );
-    canvas.drawCircle(Offset(r.left + r.width * 0.1, r.center.dy), 3, line);
-    canvas.drawCircle(Offset(r.right - r.width * 0.1, r.center.dy), 3, line);
+    canvas.drawRect(
+      Rect.fromLTWH(r.center.dx - goalW / 2, r.bottom - goalH, goalW, goalH),
+      line,
+    );
+    canvas.drawCircle(
+      Offset(r.center.dx, r.top + r.height * (11 / 105)),
+      3,
+      line,
+    );
+    canvas.drawCircle(
+      Offset(r.center.dx, r.bottom - r.height * (11 / 105)),
+      3,
+      line,
+    );
   }
 
   void _drawStats(Canvas canvas) {
@@ -808,7 +843,7 @@ class MatchRecapPainter extends CustomPainter {
       canvas,
       label,
       Offset(origin.dx, origin.dy + 82),
-      size: 22,
+      size: 26,
       weight: FontWeight.w600,
       color: _muted,
     );
@@ -852,7 +887,7 @@ class MatchRecapPainter extends CustomPainter {
           letterSpacing: size >= 100 ? -2 : 0,
         ),
       ),
-      textDirection: TextDirection.ltr,
+      textDirection: ui.TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
     )..layout(maxWidth: maxWidth);
@@ -862,6 +897,7 @@ class MatchRecapPainter extends CustomPainter {
   @override
   bool shouldRepaint(MatchRecapPainter oldDelegate) =>
       oldDelegate.title != title ||
+      oldDelegate.startDateLabel != startDateLabel ||
       oldDelegate.vignette != vignette ||
       oldDelegate.photo != photo ||
       oldDelegate.durationMinutes != durationMinutes ||
@@ -869,5 +905,6 @@ class MatchRecapPainter extends CustomPainter {
       oldDelegate.topSpeed != topSpeed ||
       oldDelegate.avgHr != avgHr ||
       oldDelegate.sprints != sprints ||
+      oldDelegate.attackDirection != attackDirection ||
       oldDelegate.heatmap != heatmap;
 }
