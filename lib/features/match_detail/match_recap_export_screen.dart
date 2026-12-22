@@ -4,41 +4,49 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/local/database.dart';
 import '../../data/local/match_store.dart';
-import '../../domain/models/attack_direction.dart';
 import '../../domain/models/match_metrics.dart';
+import '../../domain/services/pitch_display.dart';
+import '../../domain/services/pitch_calibrator.dart';
+import '../../providers.dart';
 import 'pitch_painters.dart';
 
 const _canvasSize = Size(1080, 1920);
 const _sage = Color(0xFF8FB28B);
 const _muted = Color(0xFFA8B5AD);
 
-class MatchRecapExportScreen extends StatefulWidget {
+class MatchRecapExportScreen extends ConsumerStatefulWidget {
   final Match match;
   final MatchMetrics? metrics;
   final TrackCache? cache;
+  final Venue? venue;
 
   const MatchRecapExportScreen({
     super.key,
     required this.match,
     required this.metrics,
     required this.cache,
+    required this.venue,
   });
 
   @override
-  State<MatchRecapExportScreen> createState() => _MatchRecapExportScreenState();
+  ConsumerState<MatchRecapExportScreen> createState() =>
+      _MatchRecapExportScreenState();
 }
 
-class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
+class _MatchRecapExportScreenState
+    extends ConsumerState<MatchRecapExportScreen> {
   final _titleController = TextEditingController(text: 'MATCH\nRECAP');
   bool _vignette = true;
   bool _withPhoto = false;
   bool _saving = false;
+  PitchDisplayMode _pitchMode = PitchDisplayMode.heatmap;
   ui.Image? _photo;
 
   @override
@@ -67,7 +75,7 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
     });
   }
 
-  MatchRecapPainter _painter() {
+  MatchRecapPainter _painter(PitchDisplayData? pitch) {
     final hasMatchData =
         widget.metrics != null ||
         widget.cache != null ||
@@ -75,6 +83,10 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
         widget.match.topSpeedKmh > 0 ||
         widget.match.sprintCount > 0 ||
         widget.match.avgHr != null;
+    final dimensions = PitchCalibrator.dimensionsForVenue(widget.venue);
+    final aspectRatio = dimensions == null
+        ? defaultPitchAspectRatio
+        : dimensions.lengthM / dimensions.widthM;
     return MatchRecapPainter(
       title: _titleController.text,
       startDateLabel: DateFormat(
@@ -97,17 +109,16 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
       sprints: hasMatchData
           ? (widget.metrics?.sprintCount ?? widget.match.sprintCount)
           : 24,
-      attackDirection: attackDirectionFromCode(widget.match.attackDirection),
-      heatmap: widget.cache?.kde ?? _sampleHeatmap,
-      heatmapCols: widget.cache?.kdeCols ?? 12,
-      heatmapRows: widget.cache?.kdeRows ?? 18,
+      pitch: pitch,
+      pitchMode: _pitchMode,
+      pitchAspectRatio: aspectRatio,
     );
   }
 
-  Future<Uint8List> _renderPng() async {
+  Future<Uint8List> _renderPng(MatchRecapPainter painter) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    _painter().paint(canvas, _canvasSize);
+    painter.paint(canvas, _canvasSize);
     final picture = recorder.endRecording();
     final image = await picture.toImage(1080, 1920);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -117,11 +128,11 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
     return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
   }
 
-  Future<void> _savePng() async {
+  Future<void> _savePng(MatchRecapPainter painter) async {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      final png = await _renderPng();
+      final png = await _renderPng(painter);
       await Gal.putImageBytes(png, name: 'havfc-match-recap');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -138,6 +149,12 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cache = widget.cache;
+    final venue = widget.venue;
+    final pitch = cache == null || venue == null
+        ? null
+        : ref.watch(pitchDisplayProvider((cache: cache, venue: venue)));
+    final painter = _painter(pitch);
     return Scaffold(
       appBar: AppBar(title: const Text('Match Recap')),
       body: SafeArea(
@@ -201,6 +218,19 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
               ),
             ],
             const SizedBox(height: 12),
+            PitchModeSelector(
+              mode: _pitchMode,
+              onChanged: _saving
+                  ? null
+                  : (mode) => setState(() => _pitchMode = mode),
+            ),
+            if (pitch == null)
+              const Text(
+                'Data lapangan tidak tersedia. Periksa kalibrasi venue.',
+              )
+            else if (pitch.insidePoints.isEmpty)
+              const Text('Tidak ada titik di dalam batas lapangan.'),
+            const SizedBox(height: 12),
             Center(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -218,7 +248,7 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
                         children: [
                           if (!_withPhoto)
                             const CustomPaint(painter: _CheckerboardPainter()),
-                          CustomPaint(painter: _painter()),
+                          CustomPaint(painter: painter),
                         ],
                       ),
                     ),
@@ -228,7 +258,7 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
             ),
             const SizedBox(height: 18),
             FilledButton.icon(
-              onPressed: _saving ? null : _savePng,
+              onPressed: _saving ? null : () => _savePng(painter),
               icon: _saving
                   ? const SizedBox(
                       width: 18,
@@ -250,225 +280,6 @@ class _MatchRecapExportScreenState extends State<MatchRecapExportScreen> {
     );
   }
 }
-
-const _sampleHeatmap = [
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.12,
-  0.28,
-  0.1,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.1,
-  0.55,
-  0.8,
-  0.25,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.15,
-  0.5,
-  0.78,
-  0.62,
-  0.18,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.08,
-  0.2,
-  0.42,
-  0.5,
-  0.16,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.1,
-  0.55,
-  0.86,
-  0.58,
-  0.12,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.18,
-  0.38,
-  0.2,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.1,
-  0.45,
-  0.6,
-  0.28,
-  0.05,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.25,
-  0.78,
-  0.9,
-  0.5,
-  0.08,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.1,
-  0.42,
-  0.7,
-  0.52,
-  0.12,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.08,
-  0.15,
-  0.08,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-  0.0,
-];
 
 class _CheckerboardPainter extends CustomPainter {
   const _CheckerboardPainter();
@@ -504,10 +315,9 @@ class MatchRecapPainter extends CustomPainter {
   final double topSpeed;
   final double? avgHr;
   final int sprints;
-  final AttackDirection attackDirection;
-  final List<double> heatmap;
-  final int heatmapCols;
-  final int heatmapRows;
+  final PitchDisplayData? pitch;
+  final PitchDisplayMode pitchMode;
+  final double pitchAspectRatio;
 
   const MatchRecapPainter({
     required this.title,
@@ -519,10 +329,9 @@ class MatchRecapPainter extends CustomPainter {
     required this.topSpeed,
     required this.avgHr,
     required this.sprints,
-    required this.attackDirection,
-    required this.heatmap,
-    required this.heatmapCols,
-    required this.heatmapRows,
+    required this.pitch,
+    required this.pitchMode,
+    required this.pitchAspectRatio,
   });
 
   @override
@@ -535,7 +344,7 @@ class MatchRecapPainter extends CustomPainter {
     if (photo != null) _drawPhoto(canvas, photo!);
     if (vignette) _drawVignette(canvas);
     _drawHeading(canvas);
-    _drawHeatmapCard(canvas);
+    _drawPitchCard(canvas);
     _drawStats(canvas);
     canvas.restore();
   }
@@ -629,9 +438,17 @@ class MatchRecapPainter extends CustomPainter {
     );
   }
 
-  void _drawHeatmapCard(Canvas canvas) {
+  void _drawPitchCard(Canvas canvas) {
+    final field =
+        Offset(96, 1246) &
+        applyBoxFit(
+          BoxFit.contain,
+          Size(pitchAspectRatio, 1),
+          const Size(340, 448),
+        ).destination;
+    final cardBottom = pitch == null ? 1310.0 : field.bottom + 66;
     final card = RRect.fromRectAndRadius(
-      Rect.fromLTWH(64, 1160, 404, 608),
+      Rect.fromLTRB(64, 1160, 468, cardBottom),
       Radius.circular(28),
     );
     canvas.drawRRect(card, Paint()..color = const Color(0x8C141E1C));
@@ -645,90 +462,52 @@ class MatchRecapPainter extends CustomPainter {
     canvas.drawCircle(const Offset(101, 1206), 8, Paint()..color = _sage);
     _text(
       canvas,
-      'HEATMAP',
+      pitchMode.label.toUpperCase(),
       const Offset(124, 1188),
       size: 25,
       weight: FontWeight.w700,
     );
 
-    const pitch = Rect.fromLTWH(96, 1246, 340, 488);
-    canvas.save();
-    canvas.clipRRect(RRect.fromRectAndRadius(pitch, const Radius.circular(8)));
-    final displayCols = heatmapRows;
-    final displayRows = heatmapCols;
-    final cellW = pitch.width / math.max(1, displayCols);
-    final cellH = pitch.height / math.max(1, displayRows);
-    if (heatmap.length == heatmapCols * heatmapRows) {
-      for (var sourceRow = 0; sourceRow < heatmapRows; sourceRow++) {
-        for (var sourceCol = 0; sourceCol < heatmapCols; sourceCol++) {
-          final value = heatmap[sourceRow * heatmapCols + sourceCol];
-          if (value < 0.055) continue;
-          final displayRow = attackDirection == AttackDirection.right
-              ? heatmapCols - 1 - sourceCol
-              : sourceCol;
-          final displayCol = attackDirection == AttackDirection.right
-              ? sourceRow
-              : heatmapRows - 1 - sourceRow;
-          final color = heatColor(value);
-          canvas.drawCircle(
-            Offset(
-              pitch.left + (displayCol + 0.5) * cellW,
-              pitch.top + (displayRow + 0.5) * cellH,
-            ),
-            math.min(cellW, cellH) * (0.28 + value * 0.65),
-            Paint()
-              ..color = color
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 17),
-          );
-        }
-      }
+    final data = pitch;
+    if (data == null) {
+      _text(
+        canvas,
+        'Data lapangan tidak tersedia',
+        const Offset(96, 1256),
+        size: 20,
+      );
+      return;
     }
-    _drawPitch(canvas, pitch);
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(field, const Radius.circular(8)));
+    canvas.translate(field.left, field.top);
+    pitchMode.painter(data).paint(canvas, field.size);
     canvas.restore();
-  }
 
-  void _drawPitch(Canvas canvas, Rect r) {
-    final line = Paint()
-      ..color = Colors.white.withValues(alpha: 0.56)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2;
-    canvas.drawRect(r, line);
-    canvas.drawLine(
-      Offset(r.left, r.center.dy),
-      Offset(r.right, r.center.dy),
-      line,
-    );
-    canvas.drawCircle(r.center, r.width * 0.135, line);
-    final boxH = r.height * (16.5 / 105);
-    final boxW = r.width * (40.32 / 68);
-    final goalH = r.height * (5.5 / 105);
-    final goalW = r.width * (18.32 / 68);
-    canvas.drawRect(
-      Rect.fromLTWH(r.center.dx - boxW / 2, r.top, boxW, boxH),
-      line,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(r.center.dx - boxW / 2, r.bottom - boxH, boxW, boxH),
-      line,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(r.center.dx - goalW / 2, r.top, goalW, goalH),
-      line,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(r.center.dx - goalW / 2, r.bottom - goalH, goalW, goalH),
-      line,
-    );
-    canvas.drawCircle(
-      Offset(r.center.dx, r.top + r.height * (11 / 105)),
-      3,
-      line,
-    );
-    canvas.drawCircle(
-      Offset(r.center.dx, r.bottom - r.height * (11 / 105)),
-      3,
-      line,
-    );
+    if (pitchMode == PitchDisplayMode.positions) {
+      PitchPositionsPainter.drawMarker(
+        canvas,
+        Offset(103, field.bottom + 27),
+        false,
+      );
+      PitchPositionsPainter.drawMarker(
+        canvas,
+        Offset(238, field.bottom + 27),
+        true,
+      );
+      _text(
+        canvas,
+        PitchPositionsPainter.observedLabel,
+        Offset(115, field.bottom + 16),
+        size: 19,
+      );
+      _text(
+        canvas,
+        PitchPositionsPainter.estimatedLabel,
+        Offset(250, field.bottom + 16),
+        size: 19,
+      );
+    }
   }
 
   void _drawStats(Canvas canvas) {
@@ -905,6 +684,7 @@ class MatchRecapPainter extends CustomPainter {
       oldDelegate.topSpeed != topSpeed ||
       oldDelegate.avgHr != avgHr ||
       oldDelegate.sprints != sprints ||
-      oldDelegate.attackDirection != attackDirection ||
-      oldDelegate.heatmap != heatmap;
+      oldDelegate.pitch != pitch ||
+      oldDelegate.pitchMode != pitchMode ||
+      oldDelegate.pitchAspectRatio != pitchAspectRatio;
 }

@@ -1,28 +1,98 @@
-﻿import 'dart:ui' as ui;
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/palette.dart';
+import '../../core/theme/pitch_heatmap_style.dart';
+import '../../domain/services/pitch_display.dart';
 
-/// Normalized heat gradient (spec section 5 palette).
-Color heatColor(double v) {
-  final t = v.clamp(0.0, 1.0);
-  final Color base;
-  if (t < 0.33) {
-    base = Color.lerp(HavColors.heatLow, HavColors.heatMid, t / 0.33)!;
-  } else if (t < 0.66) {
-    base = Color.lerp(HavColors.heatMid, HavColors.heatHigh, (t - 0.33) / 0.33)!;
-  } else {
-    base = Color.lerp(HavColors.heatHigh, HavColors.heatPeak, (t - 0.66) / 0.34)!;
+const defaultPitchAspectRatio = 105 / 68;
+
+enum PitchDisplayMode {
+  heatmap('Heatmap'),
+  positions('Titik posisi');
+
+  const PitchDisplayMode(this.label);
+  final String label;
+
+  CustomPainter painter(PitchDisplayData data) => switch (this) {
+    heatmap => PitchHeatmapPainter(
+      grid: data.kde,
+      cols: data.kdeCols,
+      rows: data.kdeRows,
+    ),
+    positions => PitchPositionsPainter(points: data.insidePoints),
+  };
+}
+
+class PitchModeSelector extends StatelessWidget {
+  final PitchDisplayMode mode;
+  final ValueChanged<PitchDisplayMode>? onChanged;
+
+  const PitchModeSelector({
+    super.key,
+    required this.mode,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) => SegmentedButton<PitchDisplayMode>(
+    style: SegmentedButton.styleFrom(
+      minimumSize: const Size(0, kMinInteractiveDimension),
+    ),
+    showSelectedIcon: false,
+    segments: [
+      for (final option in PitchDisplayMode.values)
+        ButtonSegment(value: option, label: Text(option.label)),
+    ],
+    selected: {mode},
+    onSelectionChanged: onChanged == null
+        ? null
+        : (selection) => onChanged!(selection.single),
+  );
+}
+
+class PitchPositionsPainter extends CustomPainter {
+  final List<PitchDisplayPoint> points;
+
+  const PitchPositionsPainter({required this.points});
+
+  static const observedLabel = 'Titik GPS';
+  static const estimatedLabel = 'Estimasi';
+
+  static void drawMarker(Canvas canvas, Offset center, bool isEstimated) {
+    final paint = Paint()..color = HavColors.ink;
+    canvas.drawCircle(center, PitchHeatmapStyle.markerRadius, paint);
+    if (isEstimated) {
+      paint.color = HavColors.surface;
+      canvas.drawCircle(center, PitchHeatmapStyle.estimateRadius, paint);
+    }
   }
-  return base.withValues(alpha: (0.12 + 0.78 * t).clamp(0.0, 0.9));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    drawPitchBase(canvas, size);
+    drawPitchLines(canvas, size);
+    for (final point in points) {
+      drawMarker(
+        canvas,
+        Offset(point.x! * size.width, point.y! * size.height),
+        point.isEstimated,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(PitchPositionsPainter oldDelegate) =>
+      oldDelegate.points != points;
 }
 
 void drawPitchBase(Canvas canvas, Size size) {
-  canvas.drawRect(
-    Offset.zero & size,
-    Paint()..color = HavColors.sage,
-  );
+  canvas.drawRect(Offset.zero & size, Paint()..color = HavColors.sage);
 }
 
 /// Draws standard pitch markings for a 105 x 68 m pitch scaled to [size].
@@ -70,24 +140,44 @@ class PitchHeatmapPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
     drawPitchBase(canvas, size);
     if (grid.length == cols * rows && cols > 0 && rows > 0) {
-      final cw = size.width / cols;
-      final ch = size.height / rows;
-      final paint = Paint();
+      final recorder = ui.PictureRecorder();
+      final gridCanvas = Canvas(recorder);
+      final paint = Paint()..isAntiAlias = false;
+      const colors = PitchHeatmapStyle.colors;
+      const stops = PitchHeatmapStyle.stops;
       for (var r = 0; r < rows; r++) {
         for (var c = 0; c < cols; c++) {
-          final v = grid[r * cols + c];
-          if (v < 0.02) continue;
-          paint.color = heatColor(v);
-          canvas.drawRect(
-            Rect.fromLTWH(c * cw, r * ch, cw + 0.6, ch + 0.6),
+          // Lift secondary activity while keeping the peak at full intensity.
+          final density = math.sqrt(grid[r * cols + c].clamp(0.0, 1.0));
+          final upper = stops.indexWhere((stop) => stop >= density, 1);
+          paint.color = Color.lerp(
+            colors[upper - 1],
+            colors[upper],
+            (density - stops[upper - 1]) / (stops[upper] - stops[upper - 1]),
+          )!;
+          gridCanvas.drawRect(
+            Rect.fromLTWH(c.toDouble(), r.toDouble(), 1, 1),
             paint,
           );
         }
       }
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(cols, rows);
+      picture.dispose();
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, cols.toDouble(), rows.toDouble()),
+        Offset.zero & size,
+        Paint()..filterQuality = FilterQuality.low,
+      );
+      image.dispose();
     }
     drawPitchLines(canvas, size);
+    canvas.restore();
   }
 
   @override
@@ -101,7 +191,13 @@ class PitchReplayPainter extends CustomPainter {
   final Offset? player; // normalized (x, y)
   final List<Offset> trail; // normalized trail points
 
-  const PitchReplayPainter({this.player, this.trail = const []});
+  final bool isEstimated;
+
+  const PitchReplayPainter({
+    this.player,
+    this.trail = const [],
+    this.isEstimated = false,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -128,16 +224,17 @@ class PitchReplayPainter extends CustomPainter {
 
     if (player != null) {
       final center = Offset(player!.dx * size.width, player!.dy * size.height);
-      canvas.drawCircle(
-          center, 9, Paint()..color = ui.Color.fromARGB(255, 255, 255, 255));
       canvas.drawCircle(center, 9, Paint()..color = HavColors.ink);
-      canvas.drawCircle(
-          center, 5.5, Paint()..color = const Color(0xFFFFFFFF));
-      canvas.drawCircle(center, 3, Paint()..color = HavColors.heatHigh);
+      canvas.drawCircle(center, 5.5, Paint()..color = HavColors.surface);
+      if (!isEstimated) {
+        canvas.drawCircle(center, 3, Paint()..color = HavColors.heatHigh);
+      }
     }
   }
 
   @override
   bool shouldRepaint(PitchReplayPainter oldDelegate) =>
-      oldDelegate.player != player || oldDelegate.trail != trail;
+      oldDelegate.player != player ||
+      oldDelegate.trail != trail ||
+      oldDelegate.isEstimated != isEstimated;
 }

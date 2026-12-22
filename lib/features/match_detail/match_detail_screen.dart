@@ -14,8 +14,8 @@ import '../../data/local/match_store.dart';
 import '../../data/repository.dart';
 import '../../domain/models/attack_direction.dart';
 import '../../domain/models/match_metrics.dart';
-import '../../domain/models/track_point.dart';
 import '../../domain/services/pitch_calibrator.dart';
+import '../../domain/services/track_interpolation.dart';
 import '../../providers.dart';
 import 'heatmap_tab.dart';
 import 'pitch_painters.dart';
@@ -50,6 +50,8 @@ class MatchDetailScreen extends ConsumerStatefulWidget {
 class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
   TrackCache? _cache;
   bool _cacheLoaded = false;
+  bool _cacheFailed = false;
+  int _cacheRequest = 0;
 
   @override
   void initState() {
@@ -58,13 +60,38 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
   }
 
   Future<void> _loadCache() async {
-    final cache = await loadCache(ref.read(repositoryProvider), widget.matchId);
-    if (!mounted) return;
-    setState(() {
-      _cache = cache;
-      _cacheLoaded = true;
-    });
+    final request = ++_cacheRequest;
+    if (_cacheFailed) {
+      setState(() {
+        _cacheFailed = false;
+        _cacheLoaded = false;
+      });
+    }
+    try {
+      final cache = await loadCache(
+        ref.read(repositoryProvider),
+        widget.matchId,
+      );
+      if (!mounted || request != _cacheRequest) return;
+      setState(() {
+        _cache = cache;
+        _cacheLoaded = true;
+      });
+    } catch (_) {
+      if (!mounted || request != _cacheRequest) return;
+      setState(() {
+        _cacheFailed = true;
+        _cacheLoaded = true;
+      });
+    }
   }
+
+  Widget _cacheError() => EmptyState(
+    icon: Icons.error_outline_rounded,
+    title: 'Data pergerakan gagal dimuat',
+    message: 'Coba muat kembali data pertandingan ini.',
+    action: FilledButton(onPressed: _loadCache, child: const Text('Coba lagi')),
+  );
 
   Match? _findMatch(List<Match>? matches) {
     if (matches == null) return null;
@@ -337,6 +364,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     for (final v in venues) {
       if (v.id == match.venueId) venue = v;
     }
+    final dimensions = PitchCalibrator.dimensionsForVenue(venue);
     final metrics = metricsFromMatch(match);
 
     return DefaultTabController(
@@ -358,6 +386,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                     match: match,
                     metrics: metrics,
                     cache: _cache,
+                    venue: venue,
                   ),
                 ),
               ),
@@ -379,17 +408,19 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             ),
           ],
           bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(56),
+            preferredSize: const Size.fromHeight(kMinInteractiveDimension + 18),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               child: Container(
-                height: 44,
+                height: kMinInteractiveDimension + 8,
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: HavColors.border.withValues(alpha: 0.65),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
                   labelColor: HavColors.ink,
                   unselectedLabelColor: HavColors.inkSecondary,
                   labelStyle: const TextStyle(
@@ -418,6 +449,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   splashBorderRadius: BorderRadius.circular(999),
                   tabs: const [
                     Tab(
+                      height: kMinInteractiveDimension,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -428,6 +460,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                       ),
                     ),
                     Tab(
+                      height: kMinInteractiveDimension,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -438,6 +471,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                       ),
                     ),
                     Tab(
+                      height: kMinInteractiveDimension,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -453,29 +487,41 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             ),
           ),
         ),
-        body: HavPageBody(
-          child: TabBarView(
-            children: [
-              _OverviewTab(
-                match: match,
-                metrics: metrics,
-                venueName: venue?.name,
-                onEditSplit: () => _editSplit(match),
-              ),
-              MatchHeatmapTab(
-                match: match,
-                venue: venue,
-                cache: _cache,
-                cacheLoaded: _cacheLoaded,
-                onReloadCache: _loadCache,
-              ),
-              _ReplayTab(
-                cache: _cache,
-                hasVenue: venue != null && _cacheLoaded,
-                direction: attackDirectionFromCode(match.attackDirection),
-                aspectRatio: _venueAspectRatio(venue),
-              ),
-            ],
+        body: SafeArea(
+          top: false,
+          child: HavPageBody(
+            child: TabBarView(
+              children: [
+                _OverviewTab(
+                  match: match,
+                  metrics: metrics,
+                  venueName: venue?.name,
+                  onEditSplit: () => _editSplit(match),
+                ),
+                if (_cacheFailed)
+                  _cacheError()
+                else
+                  MatchHeatmapTab(
+                    match: match,
+                    venue: venue,
+                    cache: _cache,
+                    cacheLoaded: _cacheLoaded,
+                    onReloadCache: _loadCache,
+                  ),
+                if (_cacheFailed)
+                  _cacheError()
+                else
+                  _ReplayTab(
+                    cache: _cache,
+                    cacheLoaded: _cacheLoaded,
+                    hasVenue: venue != null,
+                    direction: attackDirectionFromCode(match.attackDirection),
+                    aspectRatio: dimensions == null
+                        ? defaultPitchAspectRatio
+                        : dimensions.lengthM / dimensions.widthM,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1244,28 +1290,37 @@ class _HalfSplitBar extends StatelessWidget {
   }
 }
 
-class _ReplayTab extends StatelessWidget {
+class _ReplayTab extends ConsumerWidget {
   final TrackCache? cache;
+  final bool cacheLoaded;
   final bool hasVenue;
   final AttackDirection direction;
   final double aspectRatio;
 
   const _ReplayTab({
     required this.cache,
+    required this.cacheLoaded,
     required this.hasVenue,
     required this.direction,
     required this.aspectRatio,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final c = cache;
-    if (c == null) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!cacheLoaded) {
       return const Center(
         child: CircularProgressIndicator(color: HavColors.ink),
       );
     }
-    final pitched = c.points.where((p) => p.x != null && p.y != null).toList();
+    final c = cache;
+    if (c == null || c.points.isEmpty) {
+      return const EmptyState(
+        icon: Icons.route_rounded,
+        title: 'Data pergerakan tidak tersedia',
+        message: 'Cache track match ini tidak ditemukan. Impor ulang file .FIT/.GPX.',
+      );
+    }
+    final pitched = ref.watch(replayPointsProvider(c));
     if (!hasVenue || pitched.isEmpty) {
       return const EmptyState(
         icon: Icons.play_circle_outline_rounded,
@@ -1274,7 +1329,9 @@ class _ReplayTab extends StatelessWidget {
       );
     }
     return _ReplayView(
+      key: ObjectKey(c),
       points: pitched,
+      telemetry: ref.watch(replayTelemetryProvider(c)),
       direction: direction,
       aspectRatio: aspectRatio,
     );
@@ -1282,12 +1339,15 @@ class _ReplayTab extends StatelessWidget {
 }
 
 class _ReplayView extends StatefulWidget {
-  final List<TrackPoint> points;
+  final List<DisplayTrackPoint> points;
+  final ReplayTelemetry telemetry;
   final AttackDirection direction;
   final double aspectRatio;
 
   const _ReplayView({
+    super.key,
     required this.points,
+    required this.telemetry,
     required this.direction,
     required this.aspectRatio,
   });
@@ -1312,7 +1372,7 @@ class _ReplayViewState extends State<_ReplayView> {
   @override
   void initState() {
     super.initState();
-    _t = widget.points.first.t;
+    _t = _minT;
   }
 
   @override
@@ -1321,11 +1381,11 @@ class _ReplayViewState extends State<_ReplayView> {
     super.dispose();
   }
 
-  int _indexAt(double t) {
+  int _indexAt() {
     var lo = 0, hi = widget.points.length - 1;
     while (lo < hi) {
       final mid = (lo + hi + 1) ~/ 2;
-      if (widget.points[mid].t <= t) {
+      if (widget.points[mid].t <= _t) {
         lo = mid;
       } else {
         hi = mid - 1;
@@ -1361,8 +1421,10 @@ class _ReplayViewState extends State<_ReplayView> {
 
   @override
   Widget build(BuildContext context) {
-    final idx = _indexAt(_t);
+    final idx = _indexAt();
     final current = widget.points[idx];
+    final observed = widget.telemetry.at(_t);
+    final hr = observed?.hr;
     final trailStart = math.max(0, idx - 30);
     final trail = [
       for (var i = trailStart; i <= idx; i++)
@@ -1387,9 +1449,16 @@ class _ReplayViewState extends State<_ReplayView> {
                         painter: PitchReplayPainter(
                           player: Offset(current.x!, current.y!),
                           trail: trail,
+                          isEstimated: current.isEstimated,
                         ),
                         child: const SizedBox.expand(),
                       ),
+                      if (current.isEstimated)
+                        const Positioned(
+                          left: 12,
+                          bottom: 12,
+                          child: HavCountPill('Posisi estimasi'),
+                        ),
                       Positioned(
                         top: 12,
                         right: 12,
@@ -1416,13 +1485,16 @@ class _ReplayViewState extends State<_ReplayView> {
               ),
               HavStripMetric(
                 label: 'Speed',
-                value: fmtSpeedKmh(current.speedMs * 3.6),
+                value: observed == null ? '-' : fmtSpeedKmh(observed.speedKmh),
               ),
               HavStripMetric(
                 label: 'HR',
-                value: current.hr == null ? '-' : '${current.hr!.round()} bpm',
+                value: hr == null ? '-' : '${hr.round()} bpm',
               ),
-              HavStripMetric(label: 'Jarak', value: fmtKm(current.distanceM)),
+              HavStripMetric(
+                label: 'Jarak',
+                value: observed == null ? '-' : fmtKm(observed.distanceM),
+              ),
             ],
           ),
         ),
@@ -1440,11 +1512,14 @@ class _ReplayViewState extends State<_ReplayView> {
               ),
               child: Column(
                 children: [
-                  Slider(
-                    value: _t.clamp(_minT, _maxT),
-                    min: _minT,
-                    max: _maxT,
-                    onChanged: (v) => setState(() => _t = v),
+                  SizedBox(
+                    height: kMinInteractiveDimension,
+                    child: Slider(
+                      value: _t.clamp(_minT, _maxT),
+                      min: _minT,
+                      max: _maxT,
+                      onChanged: (v) => setState(() => _t = v),
+                    ),
                   ),
                   Row(
                     children: [
@@ -1455,7 +1530,9 @@ class _ReplayViewState extends State<_ReplayView> {
                           style: IconButton.styleFrom(
                             backgroundColor: HavColors.ink,
                             foregroundColor: HavColors.background,
-                            minimumSize: const Size(44, 44),
+                            minimumSize: const Size.square(
+                              kMinInteractiveDimension,
+                            ),
                           ),
                           icon: Icon(
                             _playing
@@ -1485,10 +1562,11 @@ class _ReplayViewState extends State<_ReplayView> {
                                 clipBehavior: Clip.antiAlias,
                                 child: InkWell(
                                   onTap: () => setState(() => _speed = s),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 7,
+                                  child: Container(
+                                    alignment: Alignment.center,
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: kMinInteractiveDimension,
+                                      height: kMinInteractiveDimension,
                                     ),
                                     child: Text(
                                       '${s.toInt()}x',
@@ -1523,14 +1601,7 @@ class _ReplayViewState extends State<_ReplayView> {
 }
 
 String _venueDimensionsLabel(Venue venue) {
-  final dimensions = VenueCorners.fromVenue(venue).dimensionsM;
-  return '${dimensions.lengthM.round()}×${dimensions.widthM.round()} m';
-}
-
-double _venueAspectRatio(Venue? venue) {
-  if (venue == null) return 105 / 68;
-  final dimensions = VenueCorners.fromVenue(venue).dimensionsM;
-  return dimensions.widthM > 0
-      ? dimensions.lengthM / dimensions.widthM
-      : 105 / 68;
+  final dimensions = PitchCalibrator.dimensionsForVenue(venue);
+  if (dimensions == null) return 'Perlu kalibrasi';
+  return '${dimensions.lengthM.round()}?${dimensions.widthM.round()} m';
 }

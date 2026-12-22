@@ -17,6 +17,9 @@ import 'domain/models/account_state.dart';
 import 'domain/models/app_update.dart';
 import 'domain/models/match_metrics.dart';
 import 'domain/services/analytics_engine.dart';
+import 'domain/services/pitch_calibrator.dart';
+import 'domain/services/pitch_display.dart';
+import 'domain/services/track_interpolation.dart';
 
 export 'domain/models/app_update.dart';
 
@@ -602,3 +605,32 @@ SplitConfig splitForMatch(Match match, double maxT) {
 /// Loads parsed points + KDE grid cache for a match.
 Future<TrackCache?> loadCache(HavfcRepository repo, String matchId) =>
     repo.store.loadTrackCache(matchId);
+
+/// Derived positions for the GPS map, including estimated positions.
+final gpsPlotPointsProvider = Provider.autoDispose
+    .family<List<DisplayTrackPoint>, TrackCache>((ref, cache) {
+  return interpolateTrackForDisplay(cache.points);
+});
+
+/// Derived positions for 2D replay, using only sources with pitch coordinates.
+final replayPointsProvider = Provider.autoDispose
+    .family<List<DisplayTrackPoint>, TrackCache>((ref, cache) {
+  final projected = cache.points
+      .where((point) => point.x != null && point.y != null)
+      .toList();
+  return interpolateTrackForDisplay(projected);
+});
+
+/// One set of in-pitch display data shared by the screen and PNG export.
+final pitchDisplayProvider = Provider.autoDispose
+    .family<PitchDisplayData?, ({TrackCache cache, Venue venue})>((ref, input) {
+      final projection = VenueCorners.fromVenue(input.venue).homography;
+      if (projection == null) return null;
+      final points = ref.watch(gpsPlotPointsProvider(input.cache));
+      return buildPitchDisplay(points, projection);
+    });
+
+final replayTelemetryProvider = Provider.autoDispose
+    .family<ReplayTelemetry, TrackCache>((ref, cache) {
+      return ReplayTelemetry(cache.points);
+    });

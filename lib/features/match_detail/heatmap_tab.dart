@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/defaults.dart';
 import '../../core/constants/palette.dart';
+import '../../core/theme/pitch_heatmap_style.dart';
 import '../../core/theme/widgets.dart';
 import '../../data/local/database.dart';
 import '../../data/local/match_store.dart';
 import '../../domain/services/pitch_calibrator.dart';
+import '../../domain/services/pitch_display.dart';
 import '../../domain/models/attack_direction.dart';
 import '../../providers.dart';
 import 'attack_direction_badge.dart';
@@ -44,39 +46,14 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
   final List<LatLng> _plot = [];
   PitchFormat _format = PitchFormat.elevenV11;
   bool _saving = false;
+  bool _recalibrating = false;
+  PitchDisplayMode _mode = PitchDisplayMode.heatmap;
   String? _error;
 
   @override
   void dispose() {
     _name.dispose();
     super.dispose();
-  }
-
-  bool _venueMatches(Venue venue, TrackCache cache) {
-    if (cache.points.isEmpty) return false;
-    try {
-      final h = PitchCalibrator.homographyFor(
-        VenueCorners.fromVenue(venue).corners,
-      );
-      if (h == null) return false;
-      final step = math.max(1, cache.points.length ~/ 200);
-      var inside = 0, total = 0;
-      for (var i = 0; i < cache.points.length; i += step) {
-        final p = cache.points[i];
-        total++;
-        final uv = h.apply(p.lon, p.lat);
-        if (uv != null &&
-            uv[0] >= -0.05 &&
-            uv[0] <= 1.05 &&
-            uv[1] >= -0.05 &&
-            uv[1] <= 1.05) {
-          inside++;
-        }
-      }
-      return total > 0 && inside / total >= 0.5;
-    } catch (_) {
-      return false;
-    }
   }
 
   void _onMapTap(LatLng point) {
@@ -144,6 +121,7 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
         _saving = false;
         _plot.clear();
         _name.clear();
+        _recalibrating = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -176,17 +154,25 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
       );
     }
     final venue = widget.venue;
-    final matched = venue != null && _venueMatches(venue, cache);
-    if (matched && cache.kde.any((v) => v > 0)) {
-      return _buildHeatmap(context, cache, venue);
+    if (venue == null || _recalibrating) {
+      return _buildPlotView(context, cache, venue);
     }
-    return _buildPlotView(context, cache, venue);
+    final pitch = ref.watch(pitchDisplayProvider((cache: cache, venue: venue)));
+    final dimensions = PitchCalibrator.dimensionsForVenue(venue);
+    if (pitch == null || dimensions == null) {
+      return _buildPlotView(context, cache, venue, invalidCalibration: true);
+    }
+    return _buildPitchView(context, pitch, venue, dimensions);
   }
 
-  Widget _buildHeatmap(BuildContext context, TrackCache cache, Venue venue) {
+  Widget _buildPitchView(
+    BuildContext context,
+    PitchDisplayData pitch,
+    Venue venue,
+    ({double lengthM, double widthM}) dimensions,
+  ) {
     final theme = Theme.of(context);
     final format = pitchFormatFromCode(venue.format);
-    final dimensions = VenueCorners.fromVenue(venue).dimensionsM;
     final direction = attackDirectionFromCode(widget.match.attackDirection);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -261,23 +247,51 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
           ),
         ),
         const SizedBox(height: 12),
+        PitchModeSelector(
+          mode: _mode,
+          onChanged: (mode) => setState(() => _mode = mode),
+        ),
+        const SizedBox(height: 12),
+        if (pitch.insidePoints.isEmpty) ...[
+          const HavNoticeBanner(
+            message: 'Tidak ada titik di dalam batas lapangan.',
+          ),
+          TextButton(
+            onPressed: () => setState(() => _recalibrating = true),
+            child: const Text('Kalibrasi ulang'),
+          ),
+        ] else if (_mode == PitchDisplayMode.heatmap &&
+            !pitch.insidePoints.any((point) => !point.isEstimated))
+          const HavNoticeBanner(
+            message: 'Tidak ada titik GPS asli untuk heatmap.',
+          ),
+        if (_mode == PitchDisplayMode.positions)
+          HavCard(
+            child: Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                _legendDot(HavColors.ink, PitchPositionsPainter.observedLabel),
+                _legendDot(
+                  HavColors.surface,
+                  PitchPositionsPainter.estimatedLabel,
+                  outline: true,
+                ),
+              ],
+            ),
+          ),
+        if (_mode == PitchDisplayMode.positions) const SizedBox(height: 12),
         StaggerItem(
           index: 2,
           child: RepaintBoundary(
             child: HavCard(
               padding: const EdgeInsets.all(8),
               child: AspectRatio(
-                aspectRatio: dimensions.widthM > 0
-                    ? dimensions.lengthM / dimensions.widthM
-                    : 105 / 68,
+                aspectRatio: dimensions.lengthM / dimensions.widthM,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(14),
                   child: CustomPaint(
-                    painter: PitchHeatmapPainter(
-                      grid: cache.kde,
-                      cols: cache.kdeCols,
-                      rows: cache.kdeRows,
-                    ),
+                    painter: _mode.painter(pitch),
                     child: const SizedBox.expand(),
                   ),
                 ),
@@ -286,53 +300,62 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
           ),
         ),
         const SizedBox(height: 12),
-        StaggerItem(
-          index: 3,
-          child: HavCard(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Densitas KDE (Gaussian σ = ${Defaults.kdeSigmaCells} sel)',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  height: 10,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    gradient: const LinearGradient(
-                      colors: [
-                        HavColors.heatLow,
-                        HavColors.heatMid,
-                        HavColors.heatHigh,
-                        HavColors.heatPeak,
-                      ],
+        if (_mode == PitchDisplayMode.heatmap)
+          StaggerItem(
+            index: 3,
+            child: HavCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Densitas KDE (Gaussian σ = ${Defaults.kdeSigmaCells} sel)',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    height: 10,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      gradient: const LinearGradient(
+                        colors: PitchHeatmapStyle.colors,
+                        stops: PitchHeatmapStyle.stops,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Rendah', style: theme.textTheme.labelSmall),
-                    Text('Tinggi', style: theme.textTheme.labelSmall),
-                  ],
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Rendah', style: theme.textTheme.labelSmall),
+                      Text('Tinggi', style: theme.textTheme.labelSmall),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }
 
-  Widget _buildPlotView(BuildContext context, TrackCache cache, Venue? venue) {
+  Widget _buildPlotView(
+    BuildContext context,
+    TrackCache cache,
+    Venue? venue, {
+    bool invalidCalibration = false,
+  }) {
     final theme = Theme.of(context);
-    final geo = [for (final p in cache.points) LatLng(p.lat, p.lon)];
+    final points = ref.watch(gpsPlotPointsProvider(cache));
+    if (points.isEmpty) {
+      return const EmptyState(
+        icon: Icons.route_rounded,
+        title: 'Jejak GPS kosong',
+        message: 'Sesi ini tidak memiliki koordinat GPS yang bisa ditampilkan.',
+      );
+    }
+    final geo = [for (final p in points) LatLng(p.lat, p.lon)];
     final bounds = LatLngBounds.fromPoints(geo);
-    final circleStep = math.max(1, geo.length ~/ 150);
     final complete = _plot.length == 4;
     final nextIdx = _plot.length;
 
@@ -359,12 +382,14 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
                       Text(
                         venue == null
                             ? 'Venue belum terpasang'
-                            : 'Venue "${venue.name}" tidak cocok',
+                            : 'Kalibrasi venue "${venue.name}"',
                         style: theme.textTheme.titleSmall,
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Ketuk peta 4 kali berurutan: TL (kiri atas), TR (kanan atas), BR (kanan bawah), BL (kiri bawah), lalu simpan.',
+                        invalidCalibration
+                            ? 'Kalibrasi tersimpan tidak valid. Ketuk empat sudut lapangan secara berurutan (TL, TR, BR, BL), lalu simpan.'
+                            : 'Ketuk peta 4 kali berurutan: TL (kiri atas), TR (kanan atas), BR (kanan bawah), BL (kiri bawah), lalu simpan.',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -421,12 +446,16 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
                       ),
                       CircleLayer(
                         circles: [
-                          for (var i = 0; i < geo.length; i += circleStep)
+                          for (var i = 0; i < geo.length; i++)
                             CircleMarker(
                               point: geo[i],
                               radius: 3,
-                              color: HavColors.ink,
-                              borderColor: HavColors.background,
+                              color: points[i].isEstimated
+                                  ? HavColors.background
+                                  : HavColors.ink,
+                              borderColor: points[i].isEstimated
+                                  ? HavColors.ink
+                                  : HavColors.background,
                               borderStrokeWidth: 1,
                             ),
                         ],
@@ -505,10 +534,13 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
         const SizedBox(height: 10),
         StaggerItem(
           index: 2,
-          child: Row(
+          child: Wrap(
+            spacing: 14,
+            runSpacing: 6,
             children: [
-              _legendDot(HavColors.ink, 'Titik pergerakan'),
-              const SizedBox(width: 14),
+              _legendDot(HavColors.ink, 'Titik GPS'),
+              if (points.any((p) => p.isEstimated))
+                _legendDot(HavColors.background, 'Estimasi', outline: true),
               _legendLine(HavColors.heatHigh, 'Rute'),
             ],
           ),
@@ -614,14 +646,18 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
     );
   }
 
-  Widget _legendDot(Color color, String label) {
+  Widget _legendDot(Color color, String label, {bool outline = false}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 8,
           height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: outline ? Border.all(color: HavColors.ink) : null,
+          ),
         ),
         const SizedBox(width: 6),
         Text(label, style: Theme.of(context).textTheme.labelSmall),
