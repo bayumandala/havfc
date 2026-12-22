@@ -46,9 +46,10 @@ Gunakan token tema dari `lib/core/theme/app_theme.dart` dan `lib/core/constants/
 - **Static Analysis:** `flutter analyze`
 - **Format Check:** `dart format --output=none --set-exit-if-changed lib test`
 - **Unit & Widget Test:** `flutter test`
-- **Build Debug Check:** `flutter build apk --debug`
-- **Build Release Artifact (Khusus Tiket Release):** `flutter build apk --release` *(atau `flutter build appbundle --release`; tambahkan `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` bila sync aktif)*
+- **Run / Build Debug Check:** `flutter build apk --debug --dart-define-from-file=dart_defines.local.json` *(WAJIB sertakan `--dart-define-from-file=dart_defines.local.json` di setiap `flutter run` maupun `flutter build` Android/iOS selama file lokal tersebut ada di root repo — JANGAN pernah build polos tanpa flag ini karena Google Sign-In & Supabase sync akan otomatis nonaktif)*
+- **Build Release Artifact (Khusus Tiket Release):** `flutter build apk --release --dart-define-from-file=dart_defines.local.json` *(atau `flutter build appbundle --release --dart-define-from-file=dart_defines.local.json`; di CI wajib sertakan ke-3 `--dart-define`: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_WEB_CLIENT_ID`)*
 
 ## 6. Batasan Tambahan Repo
 - Dilarang menambah package baru di `pubspec.yaml` tanpa persetujuan di spec/tiket Flop.
 - Jangan memodifikasi file signing/keystore (`key.properties`, `*.jks`), meng-hardcode kredensial Supabase di kode sumber, atau men-commit file hasil build (`build/`).
+- **Anti-Regresi Build Android:** Jangan pernah men-commit `dart_defines.local.json` (harus tetap di `.gitignore`), jangan menghapus keep-rule `GeneratedPluginRegistrant` di `android/app/proguard-rules.pro`, dan jika `dart_defines.local.json` tidak ditemukan saat build lokal untuk perangkat/rilis, beri peringatan ke user sebelum melanjutkan agar tidak diam-diam menghasilkan build offline-only.
