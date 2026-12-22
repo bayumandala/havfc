@@ -16,6 +16,9 @@ class Venues extends Table {
   TextColumn get cornersJson => text()();
   RealColumn get centerLat => real()();
   RealColumn get centerLon => real()();
+  TextColumn get syncStatus =>
+      text().nullable().withDefault(const Constant('pending_upload'))();
+  TextColumn get editTimestamp => text().nullable()();
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();
 
@@ -51,6 +54,7 @@ class Matches extends Table {
   TextColumn get rawFilePath => text().nullable()();
   TextColumn get syncStatus =>
       text().withDefault(const Constant('pending_upload'))();
+  TextColumn get editTimestamp => text().nullable()();
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();
 
@@ -58,13 +62,27 @@ class Matches extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Venues, Matches])
+class UserProfiles extends Table {
+  TextColumn get userId => text()();
+  TextColumn get email => text().nullable()();
+  TextColumn get displayName => text().nullable()();
+  TextColumn get avatarUrl => text().nullable()();
+  TextColumn get syncStatus =>
+      text().withDefault(const Constant('pending_upload'))();
+  TextColumn get editTimestamp => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {userId};
+}
+
+@DriftDatabase(tables: [Venues, Matches, UserProfiles])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'havfc'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -72,6 +90,12 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.addColumn(matches, matches.attackDirection);
+      }
+      if (from < 3) {
+        await m.addColumn(venues, venues.syncStatus);
+        await m.addColumn(venues, venues.editTimestamp);
+        await m.addColumn(matches, matches.editTimestamp);
+        await m.createTable(userProfiles);
       }
     },
   );

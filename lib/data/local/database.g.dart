@@ -98,6 +98,29 @@ class $VenuesTable extends Venues with TableInfo<$VenuesTable, Venue> {
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _syncStatusMeta = const VerificationMeta(
+    'syncStatus',
+  );
+  @override
+  late final GeneratedColumn<String> syncStatus = GeneratedColumn<String>(
+    'sync_status',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('pending_upload'),
+  );
+  static const VerificationMeta _editTimestampMeta = const VerificationMeta(
+    'editTimestamp',
+  );
+  @override
+  late final GeneratedColumn<String> editTimestamp = GeneratedColumn<String>(
+    'edit_timestamp',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -131,6 +154,8 @@ class $VenuesTable extends Venues with TableInfo<$VenuesTable, Venue> {
     cornersJson,
     centerLat,
     centerLon,
+    syncStatus,
+    editTimestamp,
     updatedAt,
     deletedAt,
   ];
@@ -216,6 +241,21 @@ class $VenuesTable extends Venues with TableInfo<$VenuesTable, Venue> {
     } else if (isInserting) {
       context.missing(_centerLonMeta);
     }
+    if (data.containsKey('sync_status')) {
+      context.handle(
+        _syncStatusMeta,
+        syncStatus.isAcceptableOrUnknown(data['sync_status']!, _syncStatusMeta),
+      );
+    }
+    if (data.containsKey('edit_timestamp')) {
+      context.handle(
+        _editTimestampMeta,
+        editTimestamp.isAcceptableOrUnknown(
+          data['edit_timestamp']!,
+          _editTimestampMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -275,6 +315,14 @@ class $VenuesTable extends Venues with TableInfo<$VenuesTable, Venue> {
         DriftSqlType.double,
         data['${effectivePrefix}center_lon'],
       )!,
+      syncStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_status'],
+      ),
+      editTimestamp: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}edit_timestamp'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -304,6 +352,8 @@ class Venue extends DataClass implements Insertable<Venue> {
   final String cornersJson;
   final double centerLat;
   final double centerLon;
+  final String? syncStatus;
+  final String? editTimestamp;
   final DateTime updatedAt;
   final DateTime? deletedAt;
   const Venue({
@@ -316,6 +366,8 @@ class Venue extends DataClass implements Insertable<Venue> {
     required this.cornersJson,
     required this.centerLat,
     required this.centerLon,
+    this.syncStatus,
+    this.editTimestamp,
     required this.updatedAt,
     this.deletedAt,
   });
@@ -331,6 +383,12 @@ class Venue extends DataClass implements Insertable<Venue> {
     map['corners_json'] = Variable<String>(cornersJson);
     map['center_lat'] = Variable<double>(centerLat);
     map['center_lon'] = Variable<double>(centerLon);
+    if (!nullToAbsent || syncStatus != null) {
+      map['sync_status'] = Variable<String>(syncStatus);
+    }
+    if (!nullToAbsent || editTimestamp != null) {
+      map['edit_timestamp'] = Variable<String>(editTimestamp);
+    }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     if (!nullToAbsent || deletedAt != null) {
       map['deleted_at'] = Variable<DateTime>(deletedAt);
@@ -349,6 +407,12 @@ class Venue extends DataClass implements Insertable<Venue> {
       cornersJson: Value(cornersJson),
       centerLat: Value(centerLat),
       centerLon: Value(centerLon),
+      syncStatus: syncStatus == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncStatus),
+      editTimestamp: editTimestamp == null && nullToAbsent
+          ? const Value.absent()
+          : Value(editTimestamp),
       updatedAt: Value(updatedAt),
       deletedAt: deletedAt == null && nullToAbsent
           ? const Value.absent()
@@ -371,6 +435,8 @@ class Venue extends DataClass implements Insertable<Venue> {
       cornersJson: serializer.fromJson<String>(json['cornersJson']),
       centerLat: serializer.fromJson<double>(json['centerLat']),
       centerLon: serializer.fromJson<double>(json['centerLon']),
+      syncStatus: serializer.fromJson<String?>(json['syncStatus']),
+      editTimestamp: serializer.fromJson<String?>(json['editTimestamp']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
     );
@@ -388,6 +454,8 @@ class Venue extends DataClass implements Insertable<Venue> {
       'cornersJson': serializer.toJson<String>(cornersJson),
       'centerLat': serializer.toJson<double>(centerLat),
       'centerLon': serializer.toJson<double>(centerLon),
+      'syncStatus': serializer.toJson<String?>(syncStatus),
+      'editTimestamp': serializer.toJson<String?>(editTimestamp),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
     };
@@ -403,6 +471,8 @@ class Venue extends DataClass implements Insertable<Venue> {
     String? cornersJson,
     double? centerLat,
     double? centerLon,
+    Value<String?> syncStatus = const Value.absent(),
+    Value<String?> editTimestamp = const Value.absent(),
     DateTime? updatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
   }) => Venue(
@@ -415,6 +485,10 @@ class Venue extends DataClass implements Insertable<Venue> {
     cornersJson: cornersJson ?? this.cornersJson,
     centerLat: centerLat ?? this.centerLat,
     centerLon: centerLon ?? this.centerLon,
+    syncStatus: syncStatus.present ? syncStatus.value : this.syncStatus,
+    editTimestamp: editTimestamp.present
+        ? editTimestamp.value
+        : this.editTimestamp,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
   );
@@ -431,6 +505,12 @@ class Venue extends DataClass implements Insertable<Venue> {
           : this.cornersJson,
       centerLat: data.centerLat.present ? data.centerLat.value : this.centerLat,
       centerLon: data.centerLon.present ? data.centerLon.value : this.centerLon,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      editTimestamp: data.editTimestamp.present
+          ? data.editTimestamp.value
+          : this.editTimestamp,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
     );
@@ -448,6 +528,8 @@ class Venue extends DataClass implements Insertable<Venue> {
           ..write('cornersJson: $cornersJson, ')
           ..write('centerLat: $centerLat, ')
           ..write('centerLon: $centerLon, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('editTimestamp: $editTimestamp, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt')
           ..write(')'))
@@ -465,6 +547,8 @@ class Venue extends DataClass implements Insertable<Venue> {
     cornersJson,
     centerLat,
     centerLon,
+    syncStatus,
+    editTimestamp,
     updatedAt,
     deletedAt,
   );
@@ -481,6 +565,8 @@ class Venue extends DataClass implements Insertable<Venue> {
           other.cornersJson == this.cornersJson &&
           other.centerLat == this.centerLat &&
           other.centerLon == this.centerLon &&
+          other.syncStatus == this.syncStatus &&
+          other.editTimestamp == this.editTimestamp &&
           other.updatedAt == this.updatedAt &&
           other.deletedAt == this.deletedAt);
 }
@@ -495,6 +581,8 @@ class VenuesCompanion extends UpdateCompanion<Venue> {
   final Value<String> cornersJson;
   final Value<double> centerLat;
   final Value<double> centerLon;
+  final Value<String?> syncStatus;
+  final Value<String?> editTimestamp;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> deletedAt;
   final Value<int> rowid;
@@ -508,6 +596,8 @@ class VenuesCompanion extends UpdateCompanion<Venue> {
     this.cornersJson = const Value.absent(),
     this.centerLat = const Value.absent(),
     this.centerLon = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.editTimestamp = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -522,6 +612,8 @@ class VenuesCompanion extends UpdateCompanion<Venue> {
     required String cornersJson,
     required double centerLat,
     required double centerLon,
+    this.syncStatus = const Value.absent(),
+    this.editTimestamp = const Value.absent(),
     required DateTime updatedAt,
     this.deletedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -544,6 +636,8 @@ class VenuesCompanion extends UpdateCompanion<Venue> {
     Expression<String>? cornersJson,
     Expression<double>? centerLat,
     Expression<double>? centerLon,
+    Expression<String>? syncStatus,
+    Expression<String>? editTimestamp,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? deletedAt,
     Expression<int>? rowid,
@@ -558,6 +652,8 @@ class VenuesCompanion extends UpdateCompanion<Venue> {
       if (cornersJson != null) 'corners_json': cornersJson,
       if (centerLat != null) 'center_lat': centerLat,
       if (centerLon != null) 'center_lon': centerLon,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (editTimestamp != null) 'edit_timestamp': editTimestamp,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
       if (rowid != null) 'rowid': rowid,
@@ -574,6 +670,8 @@ class VenuesCompanion extends UpdateCompanion<Venue> {
     Value<String>? cornersJson,
     Value<double>? centerLat,
     Value<double>? centerLon,
+    Value<String?>? syncStatus,
+    Value<String?>? editTimestamp,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? deletedAt,
     Value<int>? rowid,
@@ -588,6 +686,8 @@ class VenuesCompanion extends UpdateCompanion<Venue> {
       cornersJson: cornersJson ?? this.cornersJson,
       centerLat: centerLat ?? this.centerLat,
       centerLon: centerLon ?? this.centerLon,
+      syncStatus: syncStatus ?? this.syncStatus,
+      editTimestamp: editTimestamp ?? this.editTimestamp,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
       rowid: rowid ?? this.rowid,
@@ -624,6 +724,12 @@ class VenuesCompanion extends UpdateCompanion<Venue> {
     if (centerLon.present) {
       map['center_lon'] = Variable<double>(centerLon.value);
     }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(syncStatus.value);
+    }
+    if (editTimestamp.present) {
+      map['edit_timestamp'] = Variable<String>(editTimestamp.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -648,6 +754,8 @@ class VenuesCompanion extends UpdateCompanion<Venue> {
           ..write('cornersJson: $cornersJson, ')
           ..write('centerLat: $centerLat, ')
           ..write('centerLon: $centerLon, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('editTimestamp: $editTimestamp, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('rowid: $rowid')
@@ -924,6 +1032,17 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
     requiredDuringInsert: false,
     defaultValue: const Constant('pending_upload'),
   );
+  static const VerificationMeta _editTimestampMeta = const VerificationMeta(
+    'editTimestamp',
+  );
+  @override
+  late final GeneratedColumn<String> editTimestamp = GeneratedColumn<String>(
+    'edit_timestamp',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -972,6 +1091,7 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
     metricsJson,
     rawFilePath,
     syncStatus,
+    editTimestamp,
     updatedAt,
     deletedAt,
   ];
@@ -1164,6 +1284,15 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
         syncStatus.isAcceptableOrUnknown(data['sync_status']!, _syncStatusMeta),
       );
     }
+    if (data.containsKey('edit_timestamp')) {
+      context.handle(
+        _editTimestampMeta,
+        editTimestamp.isAcceptableOrUnknown(
+          data['edit_timestamp']!,
+          _editTimestampMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -1283,6 +1412,10 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
         DriftSqlType.string,
         data['${effectivePrefix}sync_status'],
       )!,
+      editTimestamp: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}edit_timestamp'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -1325,6 +1458,7 @@ class Match extends DataClass implements Insertable<Match> {
   final String metricsJson;
   final String? rawFilePath;
   final String syncStatus;
+  final String? editTimestamp;
   final DateTime updatedAt;
   final DateTime? deletedAt;
   const Match({
@@ -1352,6 +1486,7 @@ class Match extends DataClass implements Insertable<Match> {
     required this.metricsJson,
     this.rawFilePath,
     required this.syncStatus,
+    this.editTimestamp,
     required this.updatedAt,
     this.deletedAt,
   });
@@ -1394,6 +1529,9 @@ class Match extends DataClass implements Insertable<Match> {
       map['raw_file_path'] = Variable<String>(rawFilePath);
     }
     map['sync_status'] = Variable<String>(syncStatus);
+    if (!nullToAbsent || editTimestamp != null) {
+      map['edit_timestamp'] = Variable<String>(editTimestamp);
+    }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     if (!nullToAbsent || deletedAt != null) {
       map['deleted_at'] = Variable<DateTime>(deletedAt);
@@ -1439,6 +1577,9 @@ class Match extends DataClass implements Insertable<Match> {
           ? const Value.absent()
           : Value(rawFilePath),
       syncStatus: Value(syncStatus),
+      editTimestamp: editTimestamp == null && nullToAbsent
+          ? const Value.absent()
+          : Value(editTimestamp),
       updatedAt: Value(updatedAt),
       deletedAt: deletedAt == null && nullToAbsent
           ? const Value.absent()
@@ -1476,6 +1617,7 @@ class Match extends DataClass implements Insertable<Match> {
       metricsJson: serializer.fromJson<String>(json['metricsJson']),
       rawFilePath: serializer.fromJson<String?>(json['rawFilePath']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      editTimestamp: serializer.fromJson<String?>(json['editTimestamp']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
     );
@@ -1508,6 +1650,7 @@ class Match extends DataClass implements Insertable<Match> {
       'metricsJson': serializer.toJson<String>(metricsJson),
       'rawFilePath': serializer.toJson<String?>(rawFilePath),
       'syncStatus': serializer.toJson<String>(syncStatus),
+      'editTimestamp': serializer.toJson<String?>(editTimestamp),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
     };
@@ -1538,6 +1681,7 @@ class Match extends DataClass implements Insertable<Match> {
     String? metricsJson,
     Value<String?> rawFilePath = const Value.absent(),
     String? syncStatus,
+    Value<String?> editTimestamp = const Value.absent(),
     DateTime? updatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
   }) => Match(
@@ -1567,6 +1711,9 @@ class Match extends DataClass implements Insertable<Match> {
     metricsJson: metricsJson ?? this.metricsJson,
     rawFilePath: rawFilePath.present ? rawFilePath.value : this.rawFilePath,
     syncStatus: syncStatus ?? this.syncStatus,
+    editTimestamp: editTimestamp.present
+        ? editTimestamp.value
+        : this.editTimestamp,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
   );
@@ -1618,6 +1765,9 @@ class Match extends DataClass implements Insertable<Match> {
       syncStatus: data.syncStatus.present
           ? data.syncStatus.value
           : this.syncStatus,
+      editTimestamp: data.editTimestamp.present
+          ? data.editTimestamp.value
+          : this.editTimestamp,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
     );
@@ -1650,6 +1800,7 @@ class Match extends DataClass implements Insertable<Match> {
           ..write('metricsJson: $metricsJson, ')
           ..write('rawFilePath: $rawFilePath, ')
           ..write('syncStatus: $syncStatus, ')
+          ..write('editTimestamp: $editTimestamp, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt')
           ..write(')'))
@@ -1682,6 +1833,7 @@ class Match extends DataClass implements Insertable<Match> {
     metricsJson,
     rawFilePath,
     syncStatus,
+    editTimestamp,
     updatedAt,
     deletedAt,
   ]);
@@ -1713,6 +1865,7 @@ class Match extends DataClass implements Insertable<Match> {
           other.metricsJson == this.metricsJson &&
           other.rawFilePath == this.rawFilePath &&
           other.syncStatus == this.syncStatus &&
+          other.editTimestamp == this.editTimestamp &&
           other.updatedAt == this.updatedAt &&
           other.deletedAt == this.deletedAt);
 }
@@ -1742,6 +1895,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
   final Value<String> metricsJson;
   final Value<String?> rawFilePath;
   final Value<String> syncStatus;
+  final Value<String?> editTimestamp;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> deletedAt;
   final Value<int> rowid;
@@ -1770,6 +1924,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     this.metricsJson = const Value.absent(),
     this.rawFilePath = const Value.absent(),
     this.syncStatus = const Value.absent(),
+    this.editTimestamp = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1799,6 +1954,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     this.metricsJson = const Value.absent(),
     this.rawFilePath = const Value.absent(),
     this.syncStatus = const Value.absent(),
+    this.editTimestamp = const Value.absent(),
     required DateTime updatedAt,
     this.deletedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1831,6 +1987,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     Expression<String>? metricsJson,
     Expression<String>? rawFilePath,
     Expression<String>? syncStatus,
+    Expression<String>? editTimestamp,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? deletedAt,
     Expression<int>? rowid,
@@ -1860,6 +2017,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
       if (metricsJson != null) 'metrics_json': metricsJson,
       if (rawFilePath != null) 'raw_file_path': rawFilePath,
       if (syncStatus != null) 'sync_status': syncStatus,
+      if (editTimestamp != null) 'edit_timestamp': editTimestamp,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
       if (rowid != null) 'rowid': rowid,
@@ -1891,6 +2049,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     Value<String>? metricsJson,
     Value<String?>? rawFilePath,
     Value<String>? syncStatus,
+    Value<String?>? editTimestamp,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? deletedAt,
     Value<int>? rowid,
@@ -1920,6 +2079,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
       metricsJson: metricsJson ?? this.metricsJson,
       rawFilePath: rawFilePath ?? this.rawFilePath,
       syncStatus: syncStatus ?? this.syncStatus,
+      editTimestamp: editTimestamp ?? this.editTimestamp,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
       rowid: rowid ?? this.rowid,
@@ -2001,6 +2161,9 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     if (syncStatus.present) {
       map['sync_status'] = Variable<String>(syncStatus.value);
     }
+    if (editTimestamp.present) {
+      map['edit_timestamp'] = Variable<String>(editTimestamp.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -2040,8 +2203,490 @@ class MatchesCompanion extends UpdateCompanion<Match> {
           ..write('metricsJson: $metricsJson, ')
           ..write('rawFilePath: $rawFilePath, ')
           ..write('syncStatus: $syncStatus, ')
+          ..write('editTimestamp: $editTimestamp, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $UserProfilesTable extends UserProfiles
+    with TableInfo<$UserProfilesTable, UserProfile> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UserProfilesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _emailMeta = const VerificationMeta('email');
+  @override
+  late final GeneratedColumn<String> email = GeneratedColumn<String>(
+    'email',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _displayNameMeta = const VerificationMeta(
+    'displayName',
+  );
+  @override
+  late final GeneratedColumn<String> displayName = GeneratedColumn<String>(
+    'display_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _avatarUrlMeta = const VerificationMeta(
+    'avatarUrl',
+  );
+  @override
+  late final GeneratedColumn<String> avatarUrl = GeneratedColumn<String>(
+    'avatar_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _syncStatusMeta = const VerificationMeta(
+    'syncStatus',
+  );
+  @override
+  late final GeneratedColumn<String> syncStatus = GeneratedColumn<String>(
+    'sync_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('pending_upload'),
+  );
+  static const VerificationMeta _editTimestampMeta = const VerificationMeta(
+    'editTimestamp',
+  );
+  @override
+  late final GeneratedColumn<String> editTimestamp = GeneratedColumn<String>(
+    'edit_timestamp',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    userId,
+    email,
+    displayName,
+    avatarUrl,
+    syncStatus,
+    editTimestamp,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'user_profiles';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UserProfile> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('email')) {
+      context.handle(
+        _emailMeta,
+        email.isAcceptableOrUnknown(data['email']!, _emailMeta),
+      );
+    }
+    if (data.containsKey('display_name')) {
+      context.handle(
+        _displayNameMeta,
+        displayName.isAcceptableOrUnknown(
+          data['display_name']!,
+          _displayNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('avatar_url')) {
+      context.handle(
+        _avatarUrlMeta,
+        avatarUrl.isAcceptableOrUnknown(data['avatar_url']!, _avatarUrlMeta),
+      );
+    }
+    if (data.containsKey('sync_status')) {
+      context.handle(
+        _syncStatusMeta,
+        syncStatus.isAcceptableOrUnknown(data['sync_status']!, _syncStatusMeta),
+      );
+    }
+    if (data.containsKey('edit_timestamp')) {
+      context.handle(
+        _editTimestampMeta,
+        editTimestamp.isAcceptableOrUnknown(
+          data['edit_timestamp']!,
+          _editTimestampMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId};
+  @override
+  UserProfile map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UserProfile(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      email: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}email'],
+      ),
+      displayName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}display_name'],
+      ),
+      avatarUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}avatar_url'],
+      ),
+      syncStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_status'],
+      )!,
+      editTimestamp: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}edit_timestamp'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $UserProfilesTable createAlias(String alias) {
+    return $UserProfilesTable(attachedDatabase, alias);
+  }
+}
+
+class UserProfile extends DataClass implements Insertable<UserProfile> {
+  final String userId;
+  final String? email;
+  final String? displayName;
+  final String? avatarUrl;
+  final String syncStatus;
+  final String? editTimestamp;
+  final DateTime updatedAt;
+  const UserProfile({
+    required this.userId,
+    this.email,
+    this.displayName,
+    this.avatarUrl,
+    required this.syncStatus,
+    this.editTimestamp,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    if (!nullToAbsent || email != null) {
+      map['email'] = Variable<String>(email);
+    }
+    if (!nullToAbsent || displayName != null) {
+      map['display_name'] = Variable<String>(displayName);
+    }
+    if (!nullToAbsent || avatarUrl != null) {
+      map['avatar_url'] = Variable<String>(avatarUrl);
+    }
+    map['sync_status'] = Variable<String>(syncStatus);
+    if (!nullToAbsent || editTimestamp != null) {
+      map['edit_timestamp'] = Variable<String>(editTimestamp);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  UserProfilesCompanion toCompanion(bool nullToAbsent) {
+    return UserProfilesCompanion(
+      userId: Value(userId),
+      email: email == null && nullToAbsent
+          ? const Value.absent()
+          : Value(email),
+      displayName: displayName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(displayName),
+      avatarUrl: avatarUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(avatarUrl),
+      syncStatus: Value(syncStatus),
+      editTimestamp: editTimestamp == null && nullToAbsent
+          ? const Value.absent()
+          : Value(editTimestamp),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory UserProfile.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UserProfile(
+      userId: serializer.fromJson<String>(json['userId']),
+      email: serializer.fromJson<String?>(json['email']),
+      displayName: serializer.fromJson<String?>(json['displayName']),
+      avatarUrl: serializer.fromJson<String?>(json['avatarUrl']),
+      syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      editTimestamp: serializer.fromJson<String?>(json['editTimestamp']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'email': serializer.toJson<String?>(email),
+      'displayName': serializer.toJson<String?>(displayName),
+      'avatarUrl': serializer.toJson<String?>(avatarUrl),
+      'syncStatus': serializer.toJson<String>(syncStatus),
+      'editTimestamp': serializer.toJson<String?>(editTimestamp),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  UserProfile copyWith({
+    String? userId,
+    Value<String?> email = const Value.absent(),
+    Value<String?> displayName = const Value.absent(),
+    Value<String?> avatarUrl = const Value.absent(),
+    String? syncStatus,
+    Value<String?> editTimestamp = const Value.absent(),
+    DateTime? updatedAt,
+  }) => UserProfile(
+    userId: userId ?? this.userId,
+    email: email.present ? email.value : this.email,
+    displayName: displayName.present ? displayName.value : this.displayName,
+    avatarUrl: avatarUrl.present ? avatarUrl.value : this.avatarUrl,
+    syncStatus: syncStatus ?? this.syncStatus,
+    editTimestamp: editTimestamp.present
+        ? editTimestamp.value
+        : this.editTimestamp,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  UserProfile copyWithCompanion(UserProfilesCompanion data) {
+    return UserProfile(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      email: data.email.present ? data.email.value : this.email,
+      displayName: data.displayName.present
+          ? data.displayName.value
+          : this.displayName,
+      avatarUrl: data.avatarUrl.present ? data.avatarUrl.value : this.avatarUrl,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      editTimestamp: data.editTimestamp.present
+          ? data.editTimestamp.value
+          : this.editTimestamp,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserProfile(')
+          ..write('userId: $userId, ')
+          ..write('email: $email, ')
+          ..write('displayName: $displayName, ')
+          ..write('avatarUrl: $avatarUrl, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('editTimestamp: $editTimestamp, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    userId,
+    email,
+    displayName,
+    avatarUrl,
+    syncStatus,
+    editTimestamp,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UserProfile &&
+          other.userId == this.userId &&
+          other.email == this.email &&
+          other.displayName == this.displayName &&
+          other.avatarUrl == this.avatarUrl &&
+          other.syncStatus == this.syncStatus &&
+          other.editTimestamp == this.editTimestamp &&
+          other.updatedAt == this.updatedAt);
+}
+
+class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
+  final Value<String> userId;
+  final Value<String?> email;
+  final Value<String?> displayName;
+  final Value<String?> avatarUrl;
+  final Value<String> syncStatus;
+  final Value<String?> editTimestamp;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const UserProfilesCompanion({
+    this.userId = const Value.absent(),
+    this.email = const Value.absent(),
+    this.displayName = const Value.absent(),
+    this.avatarUrl = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.editTimestamp = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  UserProfilesCompanion.insert({
+    required String userId,
+    this.email = const Value.absent(),
+    this.displayName = const Value.absent(),
+    this.avatarUrl = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.editTimestamp = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       updatedAt = Value(updatedAt);
+  static Insertable<UserProfile> custom({
+    Expression<String>? userId,
+    Expression<String>? email,
+    Expression<String>? displayName,
+    Expression<String>? avatarUrl,
+    Expression<String>? syncStatus,
+    Expression<String>? editTimestamp,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (email != null) 'email': email,
+      if (displayName != null) 'display_name': displayName,
+      if (avatarUrl != null) 'avatar_url': avatarUrl,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (editTimestamp != null) 'edit_timestamp': editTimestamp,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  UserProfilesCompanion copyWith({
+    Value<String>? userId,
+    Value<String?>? email,
+    Value<String?>? displayName,
+    Value<String?>? avatarUrl,
+    Value<String>? syncStatus,
+    Value<String?>? editTimestamp,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return UserProfilesCompanion(
+      userId: userId ?? this.userId,
+      email: email ?? this.email,
+      displayName: displayName ?? this.displayName,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      syncStatus: syncStatus ?? this.syncStatus,
+      editTimestamp: editTimestamp ?? this.editTimestamp,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (email.present) {
+      map['email'] = Variable<String>(email.value);
+    }
+    if (displayName.present) {
+      map['display_name'] = Variable<String>(displayName.value);
+    }
+    if (avatarUrl.present) {
+      map['avatar_url'] = Variable<String>(avatarUrl.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(syncStatus.value);
+    }
+    if (editTimestamp.present) {
+      map['edit_timestamp'] = Variable<String>(editTimestamp.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserProfilesCompanion(')
+          ..write('userId: $userId, ')
+          ..write('email: $email, ')
+          ..write('displayName: $displayName, ')
+          ..write('avatarUrl: $avatarUrl, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('editTimestamp: $editTimestamp, ')
+          ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2053,11 +2698,16 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $VenuesTable venues = $VenuesTable(this);
   late final $MatchesTable matches = $MatchesTable(this);
+  late final $UserProfilesTable userProfiles = $UserProfilesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [venues, matches];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    venues,
+    matches,
+    userProfiles,
+  ];
 }
 
 typedef $$VenuesTableCreateCompanionBuilder = VenuesCompanion Function({
@@ -2070,6 +2720,8 @@ typedef $$VenuesTableCreateCompanionBuilder = VenuesCompanion Function({
   required String cornersJson,
   required double centerLat,
   required double centerLon,
+  Value<String?> syncStatus,
+  Value<String?> editTimestamp,
   required DateTime updatedAt,
   Value<DateTime?> deletedAt,
   Value<int> rowid,
@@ -2084,6 +2736,8 @@ typedef $$VenuesTableUpdateCompanionBuilder = VenuesCompanion Function({
   Value<String> cornersJson,
   Value<double> centerLat,
   Value<double> centerLon,
+  Value<String?> syncStatus,
+  Value<String?> editTimestamp,
   Value<DateTime> updatedAt,
   Value<DateTime?> deletedAt,
   Value<int> rowid,
@@ -2140,6 +2794,16 @@ class $$VenuesTableFilterComposer
 
   ColumnFilters<double> get centerLon => $composableBuilder(
     column: $table.centerLon,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get editTimestamp => $composableBuilder(
+    column: $table.editTimestamp,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2208,6 +2872,16 @@ class $$VenuesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get editTimestamp => $composableBuilder(
+    column: $table.editTimestamp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -2257,6 +2931,16 @@ class $$VenuesTableAnnotationComposer
   GeneratedColumn<double> get centerLon =>
       $composableBuilder(column: $table.centerLon, builder: (column) => column);
 
+  GeneratedColumn<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get editTimestamp => $composableBuilder(
+    column: $table.editTimestamp,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
@@ -2301,6 +2985,8 @@ class $$VenuesTableTableManager
                 Value<String> cornersJson = const Value.absent(),
                 Value<double> centerLat = const Value.absent(),
                 Value<double> centerLon = const Value.absent(),
+                Value<String?> syncStatus = const Value.absent(),
+                Value<String?> editTimestamp = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2314,6 +3000,8 @@ class $$VenuesTableTableManager
                 cornersJson: cornersJson,
                 centerLat: centerLat,
                 centerLon: centerLon,
+                syncStatus: syncStatus,
+                editTimestamp: editTimestamp,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
                 rowid: rowid,
@@ -2329,6 +3017,8 @@ class $$VenuesTableTableManager
                 required String cornersJson,
                 required double centerLat,
                 required double centerLon,
+                Value<String?> syncStatus = const Value.absent(),
+                Value<String?> editTimestamp = const Value.absent(),
                 required DateTime updatedAt,
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2342,6 +3032,8 @@ class $$VenuesTableTableManager
                 cornersJson: cornersJson,
                 centerLat: centerLat,
                 centerLon: centerLon,
+                syncStatus: syncStatus,
+                editTimestamp: editTimestamp,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
                 rowid: rowid,
@@ -2402,6 +3094,7 @@ typedef $$MatchesTableCreateCompanionBuilder = MatchesCompanion Function({
   Value<String> metricsJson,
   Value<String?> rawFilePath,
   Value<String> syncStatus,
+  Value<String?> editTimestamp,
   required DateTime updatedAt,
   Value<DateTime?> deletedAt,
   Value<int> rowid,
@@ -2431,6 +3124,7 @@ typedef $$MatchesTableUpdateCompanionBuilder = MatchesCompanion Function({
   Value<String> metricsJson,
   Value<String?> rawFilePath,
   Value<String> syncStatus,
+  Value<String?> editTimestamp,
   Value<DateTime> updatedAt,
   Value<DateTime?> deletedAt,
   Value<int> rowid,
@@ -2562,6 +3256,11 @@ class $$MatchesTableFilterComposer
 
   ColumnFilters<String> get syncStatus => $composableBuilder(
     column: $table.syncStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get editTimestamp => $composableBuilder(
+    column: $table.editTimestamp,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2705,6 +3404,11 @@ class $$MatchesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get editTimestamp => $composableBuilder(
+    column: $table.editTimestamp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -2819,6 +3523,11 @@ class $$MatchesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get editTimestamp => $composableBuilder(
+    column: $table.editTimestamp,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
@@ -2878,6 +3587,7 @@ class $$MatchesTableTableManager
                 Value<String> metricsJson = const Value.absent(),
                 Value<String?> rawFilePath = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
+                Value<String?> editTimestamp = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2906,6 +3616,7 @@ class $$MatchesTableTableManager
                 metricsJson: metricsJson,
                 rawFilePath: rawFilePath,
                 syncStatus: syncStatus,
+                editTimestamp: editTimestamp,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
                 rowid: rowid,
@@ -2936,6 +3647,7 @@ class $$MatchesTableTableManager
                 Value<String> metricsJson = const Value.absent(),
                 Value<String?> rawFilePath = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
+                Value<String?> editTimestamp = const Value.absent(),
                 required DateTime updatedAt,
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2964,6 +3676,7 @@ class $$MatchesTableTableManager
                 metricsJson: metricsJson,
                 rawFilePath: rawFilePath,
                 syncStatus: syncStatus,
+                editTimestamp: editTimestamp,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
                 rowid: rowid,
@@ -2999,6 +3712,259 @@ typedef $$MatchesTableProcessedTableManager =
       Match,
       PrefetchHooks Function()
     >;
+typedef $$UserProfilesTableCreateCompanionBuilder =
+    UserProfilesCompanion Function({
+      required String userId,
+      Value<String?> email,
+      Value<String?> displayName,
+      Value<String?> avatarUrl,
+      Value<String> syncStatus,
+      Value<String?> editTimestamp,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$UserProfilesTableUpdateCompanionBuilder =
+    UserProfilesCompanion Function({
+      Value<String> userId,
+      Value<String?> email,
+      Value<String?> displayName,
+      Value<String?> avatarUrl,
+      Value<String> syncStatus,
+      Value<String?> editTimestamp,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$UserProfilesTableFilterComposer
+    extends Composer<_$AppDatabase, $UserProfilesTable> {
+  $$UserProfilesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get email => $composableBuilder(
+    column: $table.email,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get avatarUrl => $composableBuilder(
+    column: $table.avatarUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get editTimestamp => $composableBuilder(
+    column: $table.editTimestamp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$UserProfilesTableOrderingComposer
+    extends Composer<_$AppDatabase, $UserProfilesTable> {
+  $$UserProfilesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get email => $composableBuilder(
+    column: $table.email,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get avatarUrl => $composableBuilder(
+    column: $table.avatarUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get editTimestamp => $composableBuilder(
+    column: $table.editTimestamp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$UserProfilesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $UserProfilesTable> {
+  $$UserProfilesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get email =>
+      $composableBuilder(column: $table.email, builder: (column) => column);
+
+  GeneratedColumn<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get avatarUrl =>
+      $composableBuilder(column: $table.avatarUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get editTimestamp => $composableBuilder(
+    column: $table.editTimestamp,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$UserProfilesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $UserProfilesTable,
+          UserProfile,
+          $$UserProfilesTableFilterComposer,
+          $$UserProfilesTableOrderingComposer,
+          $$UserProfilesTableAnnotationComposer,
+          $$UserProfilesTableCreateCompanionBuilder,
+          $$UserProfilesTableUpdateCompanionBuilder,
+          (
+            UserProfile,
+            BaseReferences<_$AppDatabase, $UserProfilesTable, UserProfile>,
+          ),
+          UserProfile,
+          PrefetchHooks Function()
+        > {
+  $$UserProfilesTableTableManager(_$AppDatabase db, $UserProfilesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UserProfilesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UserProfilesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$UserProfilesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String?> email = const Value.absent(),
+                Value<String?> displayName = const Value.absent(),
+                Value<String?> avatarUrl = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<String?> editTimestamp = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UserProfilesCompanion(
+                userId: userId,
+                email: email,
+                displayName: displayName,
+                avatarUrl: avatarUrl,
+                syncStatus: syncStatus,
+                editTimestamp: editTimestamp,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                Value<String?> email = const Value.absent(),
+                Value<String?> displayName = const Value.absent(),
+                Value<String?> avatarUrl = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<String?> editTimestamp = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => UserProfilesCompanion.insert(
+                userId: userId,
+                email: email,
+                displayName: displayName,
+                avatarUrl: avatarUrl,
+                syncStatus: syncStatus,
+                editTimestamp: editTimestamp,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$UserProfilesTable, UserProfile>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $UserProfilesTable,
+                    UserProfile
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$UserProfilesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $UserProfilesTable,
+      UserProfile,
+      $$UserProfilesTableFilterComposer,
+      $$UserProfilesTableOrderingComposer,
+      $$UserProfilesTableAnnotationComposer,
+      $$UserProfilesTableCreateCompanionBuilder,
+      $$UserProfilesTableUpdateCompanionBuilder,
+      (
+        UserProfile,
+        BaseReferences<_$AppDatabase, $UserProfilesTable, UserProfile>,
+      ),
+      UserProfile,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3007,4 +3973,6 @@ class $AppDatabaseManager {
       $$VenuesTableTableManager(_db, _db.venues);
   $$MatchesTableTableManager get matches =>
       $$MatchesTableTableManager(_db, _db.matches);
+  $$UserProfilesTableTableManager get userProfiles =>
+      $$UserProfilesTableTableManager(_db, _db.userProfiles);
 }

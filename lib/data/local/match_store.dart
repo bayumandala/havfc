@@ -27,6 +27,7 @@ class TrackCache {
 /// Stores raw activity files (gzipped) and parsed track caches on disk.
 class MatchStore {
   final Directory root;
+  Future<TrackCache?> Function(String)? trackCacheLoader;
 
   MatchStore(this.root);
 
@@ -37,7 +38,11 @@ class MatchStore {
     return MatchStore(dir);
   }
 
-  Future<String> saveRaw(String matchId, String fileName, Uint8List bytes) async {
+  Future<String> saveRaw(
+    String matchId,
+    String fileName,
+    Uint8List bytes,
+  ) async {
     final dir = Directory(p.join(root.path, 'fit'));
     await dir.create(recursive: true);
     final ext = fileName.toLowerCase().endsWith('.gpx') ? 'gpx' : 'fit';
@@ -60,6 +65,24 @@ class MatchStore {
     if (!await f.exists()) return null;
     final gz = await f.readAsBytes();
     return Uint8List.fromList(GZipDecoder().decodeBytes(gz));
+  }
+
+  Future<Uint8List?> loadGzip(String relPath) async {
+    final file = File(p.join(root.path, relPath));
+    return await file.exists() ? file.readAsBytes() : null;
+  }
+
+  Future<Uint8List> writeGzipAt(String relPath, Uint8List gzip) async {
+    // Historical cloud objects carried plain bytes under a .gz filename.
+    if (gzip.length < 2 || gzip[0] != 0x1f || gzip[1] != 0x8b) {
+      await writeRawAt(relPath, gzip);
+      return gzip;
+    }
+    final bytes = Uint8List.fromList(GZipDecoder().decodeBytes(gzip));
+    final file = File(p.join(root.path, relPath));
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(gzip);
+    return bytes;
   }
 
   Future<void> saveTrackCache(
@@ -89,12 +112,16 @@ class MatchStore {
     await File(p.join(dir.path, '$matchId.json.gz')).writeAsBytes(gz);
   }
 
-  Future<TrackCache?> loadTrackCache(String matchId) async {
+  Future<TrackCache?> loadTrackCache(String matchId) =>
+      trackCacheLoader?.call(matchId) ?? readTrackCache(matchId);
+
+  Future<TrackCache?> readTrackCache(String matchId) async {
     final f = File(p.join(root.path, 'tracks', '$matchId.json.gz'));
     if (!await f.exists()) return null;
     final gz = await f.readAsBytes();
-    final json = jsonDecode(utf8.decode(GZipDecoder().decodeBytes(gz)))
-        as Map<String, dynamic>;
+    final json = jsonDecode(
+      utf8.decode(GZipDecoder().decodeBytes(gz)),
+    ) as Map<String, dynamic>;
     return TrackCache(
       points: [
         for (final pt in json['points'] as List)
@@ -104,6 +131,13 @@ class MatchStore {
       kdeCols: (json['kdeCols'] as num).toInt(),
       kdeRows: (json['kdeRows'] as num).toInt(),
     );
+  }
+
+  Future<void> clearAccountFiles() async {
+    for (final name in ['fit', 'tracks']) {
+      final directory = Directory(p.join(root.path, name));
+      if (await directory.exists()) await directory.delete(recursive: true);
+    }
   }
 
   Future<void> deleteMatchFiles(String matchId, String? rawRelPath) async {
