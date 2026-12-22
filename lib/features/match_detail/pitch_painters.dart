@@ -69,10 +69,14 @@ class PitchPositionsPainter extends CustomPainter {
     );
     drawPitchLines(canvas, size, color: PitchHeatmapStyle.positionsLines);
     final marker = Paint()..color = HavColors.positiveInk;
+    final radius = math.max(
+      PitchHeatmapStyle.markerRadius,
+      size.shortestSide * 0.011,
+    );
     for (final point in points) {
       canvas.drawCircle(
         Offset(point.x! * size.width, point.y! * size.height),
-        PitchHeatmapStyle.markerRadius,
+        radius,
         marker,
       );
     }
@@ -95,33 +99,39 @@ void drawPitchLines(
   Color color = HavColors.pitchLine,
 }) {
   final w = size.width, h = size.height;
+  final strokeWidth = math.max(1.4, size.shortestSide * 0.0065);
+  final inset = strokeWidth / 2;
   final line = Paint()
     ..color = color
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.4;
+    ..strokeWidth = strokeWidth;
 
-  canvas.drawRect(Rect.fromLTWH(0, 0, w, h), line);
-  canvas.drawLine(Offset(w / 2, 0), Offset(w / 2, h), line);
+  canvas.drawRect(
+    Rect.fromLTWH(inset, inset, w - strokeWidth, h - strokeWidth),
+    line,
+  );
+  canvas.drawLine(Offset(w / 2, inset), Offset(w / 2, h - inset), line);
   canvas.drawCircle(Offset(w / 2, h / 2), 9.15 / 68 * h, line);
 
   // Penalty areas (16.5 m deep, 40.32 m wide).
   final paW = 16.5 / 105 * w;
   final paH = 40.32 / 68 * h;
   final paTop = (h - paH) / 2;
-  canvas.drawRect(Rect.fromLTWH(0, paTop, paW, paH), line);
-  canvas.drawRect(Rect.fromLTWH(w - paW, paTop, paW, paH), line);
+  canvas.drawRect(Rect.fromLTWH(inset, paTop, paW, paH), line);
+  canvas.drawRect(Rect.fromLTWH(w - paW - inset, paTop, paW, paH), line);
 
   // Goal areas (5.5 m deep, 18.32 m wide).
   final gaW = 5.5 / 105 * w;
   final gaH = 18.32 / 68 * h;
   final gaTop = (h - gaH) / 2;
-  canvas.drawRect(Rect.fromLTWH(0, gaTop, gaW, gaH), line);
-  canvas.drawRect(Rect.fromLTWH(w - gaW, gaTop, gaW, gaH), line);
+  canvas.drawRect(Rect.fromLTWH(inset, gaTop, gaW, gaH), line);
+  canvas.drawRect(Rect.fromLTWH(w - gaW - inset, gaTop, gaW, gaH), line);
 
   // Penalty spots.
   final spot = Paint()..color = color;
-  canvas.drawCircle(Offset(11 / 105 * w, h / 2), 2.0, spot);
-  canvas.drawCircle(Offset(w - 11 / 105 * w, h / 2), 2.0, spot);
+  final spotRadius = math.max(2.0, strokeWidth * 1.4);
+  canvas.drawCircle(Offset(11 / 105 * w, h / 2), spotRadius, spot);
+  canvas.drawCircle(Offset(w - 11 / 105 * w, h / 2), spotRadius, spot);
 }
 
 class PitchHeatmapPainter extends CustomPainter {

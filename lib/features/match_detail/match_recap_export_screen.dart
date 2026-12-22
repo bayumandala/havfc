@@ -9,6 +9,7 @@ import 'package:gal/gal.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/palette.dart';
 import '../../data/local/database.dart';
 import '../../data/local/match_store.dart';
 import '../../domain/models/match_metrics.dart';
@@ -18,8 +19,10 @@ import '../../providers.dart';
 import 'pitch_painters.dart';
 
 const _canvasSize = Size(1080, 1920);
-const _sage = Color(0xFF8FB28B);
+const _sage = HavColors.sage;
 const _muted = Color(0xFFA8B5AD);
+const _pitchCardRect = Rect.fromLTRB(64, 1160, 468, 1740);
+const _pitchPlotBounds = Rect.fromLTRB(92, 1236, 440, 1712);
 
 class MatchRecapExportScreen extends ConsumerStatefulWidget {
   final Match match;
@@ -438,18 +441,25 @@ class MatchRecapPainter extends CustomPainter {
     );
   }
 
+  static Rect pitchFieldRect(double pitchAspectRatio) {
+    final fitted = applyBoxFit(
+      BoxFit.contain,
+      Size(1, pitchAspectRatio),
+      _pitchPlotBounds.size,
+    ).destination;
+    return Alignment.center.inscribe(fitted, _pitchPlotBounds);
+  }
+
   void _drawPitchCard(Canvas canvas) {
-    final field =
-        Offset(96, 1246) &
-        applyBoxFit(
-          BoxFit.contain,
-          Size(1, pitchAspectRatio),
-          const Size(340, 448),
-        ).destination;
-    final cardBottom = pitch == null ? 1310.0 : field.bottom + 32;
+    final cardBottom = pitch == null ? 1310.0 : _pitchCardRect.bottom;
     final card = RRect.fromRectAndRadius(
-      Rect.fromLTRB(64, 1160, 468, cardBottom),
-      Radius.circular(28),
+      Rect.fromLTRB(
+        _pitchCardRect.left,
+        _pitchCardRect.top,
+        _pitchCardRect.right,
+        cardBottom,
+      ),
+      const Radius.circular(28),
     );
     canvas.drawRRect(card, Paint()..color = const Color(0x8C141E1C));
     canvas.drawRRect(
@@ -459,148 +469,203 @@ class MatchRecapPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );
-    canvas.drawCircle(const Offset(101, 1206), 8, Paint()..color = _sage);
-    _text(
-      canvas,
+    final headerPainter = _textPainter(
       pitchMode.label.toUpperCase(),
-      const Offset(124, 1188),
-      size: 25,
+      size: 24,
       weight: FontWeight.w700,
+      maxWidth: 300,
+      letterSpacing: 1.2,
     );
+    const headerTop = 1188.0;
+    canvas.drawCircle(
+      Offset(98, headerTop + headerPainter.height / 2),
+      7.5,
+      Paint()..color = _sage,
+    );
+    headerPainter.paint(canvas, const Offset(120, headerTop));
 
     final data = pitch;
     if (data == null) {
       _text(
         canvas,
         'Data lapangan tidak tersedia',
-        const Offset(96, 1256),
+        const Offset(96, 1254),
         size: 20,
+        color: _muted,
       );
       return;
     }
+    final field = pitchFieldRect(pitchAspectRatio);
+    final fieldClip = RRect.fromRectAndRadius(field, const Radius.circular(10));
     canvas.save();
-    canvas.clipRRect(RRect.fromRectAndRadius(field, const Radius.circular(8)));
+    canvas.clipRRect(fieldClip);
     canvas.translate(field.left, field.bottom);
     canvas.rotate(-math.pi / 2);
     pitchMode.painter(data).paint(canvas, Size(field.height, field.width));
     canvas.restore();
+    canvas.drawRRect(
+      fieldClip,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.28)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
   }
 
   void _drawStats(Canvas canvas) {
-    const left = 510.0;
+    const left = 504.0;
     const right = 1016.0;
     const top = 1160.0;
-    _drawDecoration(canvas, left, right, top - 40);
-    final vertical = Paint()
+    const gridTop = 1184.0;
+    const bottom = 1740.0;
+    const midX = (left + right) / 2;
+    const midY = (gridTop + bottom) / 2;
+
+    _drawDecoration(canvas, left, right, top);
+    final divider = Paint()
       ..color = Colors.white.withValues(alpha: 0.2)
       ..strokeWidth = 2;
-    final horizontal = Paint()
-      ..color = Colors.white.withValues(alpha: 0.2)
-      ..strokeWidth = 2;
-    canvas.drawLine(const Offset(763, 1228), const Offset(763, 1710), vertical);
     canvas.drawLine(
-      const Offset(510, 1468),
-      const Offset(1016, 1468),
-      horizontal,
+      const Offset(midX, gridTop + 16),
+      const Offset(midX, bottom - 16),
+      divider,
     );
+    canvas.drawLine(
+      const Offset(left, midY),
+      const Offset(right, midY),
+      divider,
+    );
+
     _drawMetric(
       canvas,
-      Offset(left, top + 20),
+      const Rect.fromLTRB(left, gridTop, midX - 18, midY),
       distanceKm.toStringAsFixed(1),
       'KM',
       'DISTANCE',
     );
     _drawMetric(
       canvas,
-      const Offset(790, top + 20),
+      const Rect.fromLTRB(midX + 22, gridTop, right, midY),
       topSpeed.toStringAsFixed(1),
       'KM/H',
       'TOP SPEED',
     );
     _drawMetric(
       canvas,
-      const Offset(left, 1490),
+      const Rect.fromLTRB(left, midY, midX - 18, bottom),
       avgHr?.round().toString() ?? '—',
       'BPM',
       'AVG HR',
     );
-    _drawMetric(canvas, const Offset(790, 1490), '$sprints', '', 'SPRINTS');
+    _drawMetric(
+      canvas,
+      const Rect.fromLTRB(midX + 22, midY, right, bottom),
+      '$sprints',
+      '',
+      'SPRINTS',
+    );
   }
 
   void _drawDecoration(Canvas canvas, double left, double right, double y) {
     final stroke = Paint()
       ..color = Colors.white.withValues(alpha: 0.34)
       ..strokeWidth = 2;
-    canvas.drawLine(Offset(left + 54, y + 38), Offset(right, y + 38), stroke);
+    canvas.drawLine(Offset(left + 54, y), Offset(right, y), stroke);
+    canvas.drawLine(Offset(left + 8, y - 10), Offset(left + 24, y + 6), stroke);
     canvas.drawLine(
-      Offset(left + 8, y + 28),
-      Offset(left + 24, y + 44),
+      Offset(left + 24, y + 6),
+      Offset(left + 40, y - 10),
       stroke,
     );
     canvas.drawLine(
-      Offset(left + 24, y + 44),
-      Offset(left + 40, y + 28),
+      Offset(left + 45, y - 20),
+      Offset(left + 55, y - 20),
       stroke,
     );
     canvas.drawLine(
-      Offset(left + 45, y + 18),
-      Offset(left + 55, y + 18),
-      stroke,
-    );
-    canvas.drawLine(
-      Offset(left + 55, y + 18),
-      Offset(left + 55, y + 28),
+      Offset(left + 55, y - 20),
+      Offset(left + 55, y - 10),
       stroke,
     );
     final dot = Paint()..color = Colors.white.withValues(alpha: 0.22);
     for (var row = 0; row < 3; row++) {
       for (var col = 0; col < 12; col++) {
-        canvas.drawCircle(Offset(right - 154 + col * 11, y + row * 10), 2, dot);
+        canvas.drawCircle(
+          Offset(right - 154 + col * 11, y - 38 + row * 10),
+          2,
+          dot,
+        );
       }
-    }
-    for (var i = 0; i < 5; i++) {
-      canvas.drawLine(
-        Offset(right - 8, y + 65 + i * 9),
-        Offset(right - (i == 4 ? 64 : 16), y + 65 + i * 9),
-        stroke,
-      );
     }
   }
 
   void _drawMetric(
     Canvas canvas,
-    Offset origin,
+    Rect cell,
     String value,
     String unit,
     String label,
   ) {
-    final valueFontSize = value.length > 4 ? 46.0 : 58.0;
-    final valuePainter = _textPainter(
+    var valueFontSize = 104.0;
+    TextPainter valuePainter = _textPainter(
       value,
       size: valueFontSize,
       weight: FontWeight.w800,
-      maxWidth: 205,
+      maxWidth: double.infinity,
+      letterSpacing: -3,
+      tabularFigures: true,
     );
-    valuePainter.paint(canvas, origin);
-    if (unit.isNotEmpty) {
-      _text(
-        canvas,
-        unit,
-        Offset(
-          origin.dx + valuePainter.width + 8,
-          origin.dy + valueFontSize * 0.35,
-        ),
-        size: valueFontSize > 50 ? 29 : 24,
-        weight: FontWeight.w700,
+    while (valuePainter.width > cell.width && valueFontSize > 48.0) {
+      valueFontSize -= 4.0;
+      valuePainter = _textPainter(
+        value,
+        size: valueFontSize,
+        weight: FontWeight.w800,
+        maxWidth: double.infinity,
+        letterSpacing: valueFontSize >= 80 ? -3 : -1.5,
+        tabularFigures: true,
       );
     }
-    _text(
+    if (valuePainter.width > cell.width) {
+      valuePainter.layout(maxWidth: cell.width);
+    }
+
+    final labelPainter = TextPainter(
+      text: TextSpan(
+        style: const TextStyle(
+          fontFamily: 'Plus Jakarta Sans',
+          fontSize: 25,
+          fontWeight: FontWeight.w600,
+          height: 1.1,
+          color: _muted,
+          letterSpacing: 1.0,
+        ),
+        children: [
+          TextSpan(text: label),
+          if (unit.isNotEmpty)
+            TextSpan(
+              text: '  $unit',
+              style: const TextStyle(
+                color: _sage,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+              ),
+            ),
+        ],
+      ),
+      textDirection: ui.TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: cell.width);
+
+    const gap = 18.0;
+    final blockHeight = valuePainter.height + gap + labelPainter.height;
+    final startY = cell.top + (cell.height - blockHeight) / 2;
+
+    valuePainter.paint(canvas, Offset(cell.left, startY));
+    labelPainter.paint(
       canvas,
-      label,
-      Offset(origin.dx, origin.dy + 82),
-      size: 26,
-      weight: FontWeight.w600,
-      color: _muted,
+      Offset(cell.left, startY + valuePainter.height + gap),
     );
   }
 
@@ -629,6 +694,8 @@ class MatchRecapPainter extends CustomPainter {
     required FontWeight weight,
     required double maxWidth,
     Color color = Colors.white,
+    double? letterSpacing,
+    bool tabularFigures = false,
   }) {
     final painter = TextPainter(
       text: TextSpan(
@@ -639,7 +706,10 @@ class MatchRecapPainter extends CustomPainter {
           fontWeight: weight,
           height: 1,
           color: color,
-          letterSpacing: size >= 100 ? -2 : 0,
+          letterSpacing: letterSpacing ?? (size >= 100 ? -2 : 0),
+          fontFeatures: tabularFigures
+              ? const [ui.FontFeature.tabularFigures()]
+              : null,
         ),
       ),
       textDirection: ui.TextDirection.ltr,
