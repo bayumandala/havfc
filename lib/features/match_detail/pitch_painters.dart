@@ -58,29 +58,22 @@ class PitchPositionsPainter extends CustomPainter {
 
   const PitchPositionsPainter({required this.points});
 
-  static const observedLabel = 'Titik GPS';
-  static const estimatedLabel = 'Estimasi';
-
-  static void drawMarker(Canvas canvas, Offset center, bool isEstimated) {
-    final paint = Paint()..color = HavColors.ink;
-    canvas.drawCircle(center, PitchHeatmapStyle.markerRadius, paint);
-    if (isEstimated) {
-      paint.color = HavColors.surface;
-      canvas.drawCircle(center, PitchHeatmapStyle.estimateRadius, paint);
-    }
-  }
-
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    drawPitchBase(canvas, size);
-    drawPitchLines(canvas, size);
+    final bounds = Offset.zero & size;
+    canvas.clipRect(bounds);
+    canvas.drawRect(
+      bounds,
+      Paint()..color = PitchHeatmapStyle.positionsBackground,
+    );
+    drawPitchLines(canvas, size, color: PitchHeatmapStyle.positionsLines);
+    final marker = Paint()..color = HavColors.positiveInk;
     for (final point in points) {
-      drawMarker(
-        canvas,
+      canvas.drawCircle(
         Offset(point.x! * size.width, point.y! * size.height),
-        point.isEstimated,
+        PitchHeatmapStyle.markerRadius,
+        marker,
       );
     }
     canvas.restore();
@@ -96,10 +89,14 @@ void drawPitchBase(Canvas canvas, Size size) {
 }
 
 /// Draws standard pitch markings for a 105 x 68 m pitch scaled to [size].
-void drawPitchLines(Canvas canvas, Size size) {
+void drawPitchLines(
+  Canvas canvas,
+  Size size, {
+  Color color = HavColors.pitchLine,
+}) {
   final w = size.width, h = size.height;
   final line = Paint()
-    ..color = HavColors.pitchLine
+    ..color = color
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.4;
 
@@ -122,7 +119,7 @@ void drawPitchLines(Canvas canvas, Size size) {
   canvas.drawRect(Rect.fromLTWH(w - gaW, gaTop, gaW, gaH), line);
 
   // Penalty spots.
-  final spot = Paint()..color = HavColors.pitchLine;
+  final spot = Paint()..color = color;
   canvas.drawCircle(Offset(11 / 105 * w, h / 2), 2.0, spot);
   canvas.drawCircle(Offset(w - 11 / 105 * w, h / 2), 2.0, spot);
 }

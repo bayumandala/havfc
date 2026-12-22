@@ -265,22 +265,6 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
           const HavNoticeBanner(
             message: 'Tidak ada titik GPS asli untuk heatmap.',
           ),
-        if (_mode == PitchDisplayMode.positions)
-          HavCard(
-            child: Wrap(
-              spacing: 14,
-              runSpacing: 6,
-              children: [
-                _legendDot(HavColors.ink, PitchPositionsPainter.observedLabel),
-                _legendDot(
-                  HavColors.surface,
-                  PitchPositionsPainter.estimatedLabel,
-                  outline: true,
-                ),
-              ],
-            ),
-          ),
-        if (_mode == PitchDisplayMode.positions) const SizedBox(height: 12),
         StaggerItem(
           index: 2,
           child: RepaintBoundary(

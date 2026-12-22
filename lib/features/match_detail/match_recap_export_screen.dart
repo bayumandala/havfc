@@ -443,10 +443,10 @@ class MatchRecapPainter extends CustomPainter {
         Offset(96, 1246) &
         applyBoxFit(
           BoxFit.contain,
-          Size(pitchAspectRatio, 1),
+          Size(1, pitchAspectRatio),
           const Size(340, 448),
         ).destination;
-    final cardBottom = pitch == null ? 1310.0 : field.bottom + 66;
+    final cardBottom = pitch == null ? 1310.0 : field.bottom + 32;
     final card = RRect.fromRectAndRadius(
       Rect.fromLTRB(64, 1160, 468, cardBottom),
       Radius.circular(28),
@@ -480,34 +480,10 @@ class MatchRecapPainter extends CustomPainter {
     }
     canvas.save();
     canvas.clipRRect(RRect.fromRectAndRadius(field, const Radius.circular(8)));
-    canvas.translate(field.left, field.top);
-    pitchMode.painter(data).paint(canvas, field.size);
+    canvas.translate(field.left, field.bottom);
+    canvas.rotate(-math.pi / 2);
+    pitchMode.painter(data).paint(canvas, Size(field.height, field.width));
     canvas.restore();
-
-    if (pitchMode == PitchDisplayMode.positions) {
-      PitchPositionsPainter.drawMarker(
-        canvas,
-        Offset(103, field.bottom + 27),
-        false,
-      );
-      PitchPositionsPainter.drawMarker(
-        canvas,
-        Offset(238, field.bottom + 27),
-        true,
-      );
-      _text(
-        canvas,
-        PitchPositionsPainter.observedLabel,
-        Offset(115, field.bottom + 16),
-        size: 19,
-      );
-      _text(
-        canvas,
-        PitchPositionsPainter.estimatedLabel,
-        Offset(250, field.bottom + 16),
-        size: 19,
-      );
-    }
   }
 
   void _drawStats(Canvas canvas) {

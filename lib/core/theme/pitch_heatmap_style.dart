@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import '../constants/palette.dart';
 
 abstract final class PitchHeatmapStyle {
@@ -8,8 +10,13 @@ abstract final class PitchHeatmapStyle {
     HavColors.heatPeak,
   ];
 
-  static const markerRadius = 3.0;
-  static const estimateRadius = 1.8;
+  static final positionsBackground = Color.lerp(
+    HavColors.surface,
+    HavColors.sage,
+    0.22,
+  )!;
+  static final positionsLines = HavColors.positiveInk.withValues(alpha: 0.68);
+  static const markerRadius = 1.8;
 
   static const stops = [0.0, 0.30, 0.68, 1.0];
 }
