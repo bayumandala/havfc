@@ -7,6 +7,7 @@ import '../../core/constants/palette.dart';
 import '../../core/theme/widgets.dart';
 import '../../domain/models/account_state.dart';
 import '../../providers.dart';
+import '../app_update/app_update_widgets.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -463,6 +464,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              const SectionHeader('Pembaruan aplikasi'),
+              const ProfileUpdateCard(),
+              const SizedBox(height: 24),
               const StaggerItem(index: 7, child: SectionHeader('Data Lokal')),
               StaggerItem(
                 index: 8,
@@ -494,7 +498,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ],
                         ),
                       ),
-                      const HavCountPill('v1.0.0'),
                     ],
                   ),
                 ),

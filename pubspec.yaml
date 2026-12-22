@@ -55,6 +55,9 @@ dependencies:
   drift_flutter: ^0.3.1
   shared_preferences: ^2.5.6
   gal: ^3.0.2
+  package_info_plus: ^10.2.2
+  pub_semver: ^2.2.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

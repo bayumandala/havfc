@@ -23,6 +23,7 @@ Future<void> main() async {
       child: Consumer(
         builder: (context, ref, child) {
           ref.watch(accountProvider);
+          ref.watch(appUpdateProvider.notifier);
           return child!;
         },
         child: const HavfcApp(),

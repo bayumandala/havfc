@@ -11,6 +11,7 @@ import '../../core/theme/widgets.dart';
 import '../../core/utils/format.dart';
 import '../../data/local/database.dart';
 import '../../providers.dart';
+import '../app_update/app_update_widgets.dart';
 import '../import_match/import_match_screen.dart';
 import '../match_detail/match_detail_screen.dart';
 import '../matches/match_tile.dart';
@@ -92,7 +93,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ),
       ),
-      body: HavPageBody(
+      body: _HomeBody(
         child: matchesAsync.when(
           loading: () => const Center(
             child: CircularProgressIndicator(color: HavColors.ink),
@@ -272,6 +273,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void _openImport(BuildContext context) {
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const ImportMatchScreen()));
+  }
+}
+
+class _HomeBody extends StatelessWidget {
+  const _HomeBody({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Column(
+        children: [
+          const HavPageBody(child: HomeUpdateBanner()),
+          Expanded(child: HavPageBody(child: child)),
+        ],
+      ),
+    );
   }
 }
 
