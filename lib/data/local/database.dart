@@ -52,6 +52,7 @@ class Matches extends Table {
   RealColumn get workRateMpm => real().withDefault(const Constant(0))();
   TextColumn get metricsJson => text().withDefault(const Constant('{}'))();
   TextColumn get rawFilePath => text().nullable()();
+  TextColumn get externalId => text().nullable()();
   TextColumn get syncStatus =>
       text().withDefault(const Constant('pending_upload'))();
   TextColumn get editTimestamp => text().nullable()();
@@ -82,7 +83,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'havfc'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -96,6 +97,9 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(venues, venues.editTimestamp);
         await m.addColumn(matches, matches.editTimestamp);
         await m.createTable(userProfiles);
+      }
+      if (from < 4) {
+        await m.addColumn(matches, matches.externalId);
       }
     },
   );

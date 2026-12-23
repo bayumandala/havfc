@@ -159,8 +159,7 @@ class HavfcRepository {
         }
       }
     }
-    await store.saveTrackCache(match.id, points);
-    return store.readTrackCache(match.id);
+    return store.saveTrackCache(match.id, points);
   }
 
   // ---------- Venues ----------
@@ -264,6 +263,20 @@ class HavfcRepository {
         .getSingleOrNull();
   }
 
+  /// Active external source IDs (e.g. `garmin:12345`) already imported.
+  Future<Set<String>> importedExternalIds() async {
+    final rows =
+        await (db.selectOnly(db.matches)
+              ..addColumns([db.matches.externalId])
+              ..where(
+                db.matches.userId.equals(activeUserId) &
+                    db.matches.deletedAt.isNull() &
+                    db.matches.externalId.isNotNull(),
+              ))
+            .get();
+    return {for (final row in rows) ?row.read(db.matches.externalId)};
+  }
+
   /// Persists a freshly processed import. Returns the new match id.
   Future<String> saveImportedMatch({
     required String userId,
@@ -275,6 +288,7 @@ class HavfcRepository {
     required MatchMetrics metrics,
     required SplitConfig splits,
     required MatchFormData form,
+    String? externalId,
   }) => _mutate(() async {
     if (userId != 'local' && userId != activeUserId) {
       throw StateError('Akun aktif berubah.');
@@ -283,40 +297,47 @@ class HavfcRepository {
       throw StateError('Venue tidak tersedia untuk akun aktif.');
     }
     final id = _uuid.v4();
-    final rawRel = await store.saveRaw(id, fileName, rawBytes);
-    await store.saveTrackCache(id, points);
-    await db
-        .into(db.matches)
-        .insert(
-          MatchesCompanion(
-            id: Value(id),
-            userId: Value(activeUserId),
-            venueId: Value(venue?.id),
-            attackDirection: Value(form.attackDirection.code),
-            playedAt: Value(playedAt.toUtc()),
-            title: Value(form.title),
-            position: Value(form.position),
-            scoreFor: Value(form.scoreFor),
-            scoreAgainst: Value(form.scoreAgainst),
-            goals: Value(form.goals),
-            assists: Value(form.assists),
-            rating: Value(form.rating),
-            notes: Value(form.notes),
-            durationSec: Value(metrics.activeDurationSec.round()),
-            halfSplitJson: Value(jsonEncode(splits.toJson())),
-            totalDistanceM: Value(metrics.totalDistanceM),
-            topSpeedKmh: Value(metrics.topSpeedKmh),
-            sprintCount: Value(metrics.sprintCount),
-            avgHr: Value(metrics.avgHr?.round()),
-            maxHr: Value(metrics.maxHr?.round()),
-            workRateMpm: Value(metrics.workRateMpm),
-            metricsJson: Value(jsonEncode(metrics.toJson())),
-            rawFilePath: Value(rawRel),
-            syncStatus: const Value('pending_upload'),
-            updatedAt: Value(DateTime.now().toUtc()),
-            editTimestamp: Value(newEditTimestamp()),
-          ),
-        );
+    String? rawRel;
+    try {
+      rawRel = await store.saveRaw(id, fileName, rawBytes);
+      await store.saveTrackCache(id, points);
+      await db
+          .into(db.matches)
+          .insert(
+            MatchesCompanion(
+              id: Value(id),
+              userId: Value(activeUserId),
+              venueId: Value(venue?.id),
+              attackDirection: Value(form.attackDirection.code),
+              playedAt: Value(playedAt.toUtc()),
+              title: Value(form.title),
+              position: Value(form.position),
+              scoreFor: Value(form.scoreFor),
+              scoreAgainst: Value(form.scoreAgainst),
+              goals: Value(form.goals),
+              assists: Value(form.assists),
+              rating: Value(form.rating),
+              notes: Value(form.notes),
+              durationSec: Value(metrics.activeDurationSec.round()),
+              halfSplitJson: Value(jsonEncode(splits.toJson())),
+              totalDistanceM: Value(metrics.totalDistanceM),
+              topSpeedKmh: Value(metrics.topSpeedKmh),
+              sprintCount: Value(metrics.sprintCount),
+              avgHr: Value(metrics.avgHr?.round()),
+              maxHr: Value(metrics.maxHr?.round()),
+              workRateMpm: Value(metrics.workRateMpm),
+              metricsJson: Value(jsonEncode(metrics.toJson())),
+              rawFilePath: Value(rawRel),
+              externalId: Value(externalId),
+              syncStatus: const Value('pending_upload'),
+              updatedAt: Value(DateTime.now().toUtc()),
+              editTimestamp: Value(newEditTimestamp()),
+            ),
+          );
+    } catch (_) {
+      await store.deleteMatchFiles(id, rawRel);
+      rethrow;
+    }
     return id;
   });
 
@@ -393,6 +414,7 @@ class HavfcRepository {
   });
 
   Future<void> deleteMatch(String id) => _mutate(() async {
+    final existing = await matchById(id);
     await (db.update(db.matches)..where(
           (t) =>
               t.id.equals(id) &
@@ -407,31 +429,10 @@ class HavfcRepository {
             editTimestamp: Value(newEditTimestamp()),
           ),
         );
+    if (existing != null) {
+      await store.deleteMatchFiles(id, existing.rawFilePath);
+    }
   });
-
-  /// Assigns (or clears) a venue on an existing match and re-projects.
-  Future<void> assignVenue(Match match, Venue? venue, MatchMetrics metrics) =>
-      _mutate(() async {
-        if (match.userId != activeUserId ||
-            (venue != null && venue.userId != activeUserId)) {
-          throw StateError('Match atau venue tidak tersedia untuk akun aktif.');
-        }
-        await (db.update(db.matches)..where(
-              (t) =>
-                  t.id.equals(match.id) &
-                  t.userId.equals(activeUserId) &
-                  t.deletedAt.isNull(),
-            ))
-            .write(
-              MatchesCompanion(
-                venueId: Value(venue?.id),
-                metricsJson: Value(jsonEncode(metrics.toJson())),
-                updatedAt: Value(DateTime.now().toUtc()),
-                editTimestamp: Value(newEditTimestamp()),
-                syncStatus: const Value('pending_upload'),
-              ),
-            );
-      });
 }
 
 /// Convenience: default split from FIT lap boundaries, else no-gap midpoint.

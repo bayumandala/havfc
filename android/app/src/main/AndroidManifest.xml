@@ -7,7 +7,8 @@
     <application
         android:label="Havfc"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false">
         <provider
             android:name=".UpdateFileProvider"
             android:authorities="${applicationId}.updates"

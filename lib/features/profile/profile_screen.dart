@@ -8,6 +8,7 @@ import '../../core/theme/widgets.dart';
 import '../../domain/models/account_state.dart';
 import '../../providers.dart';
 import '../app_update/app_update_widgets.dart';
+import '../garmin_sync/garmin_activities_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -384,6 +385,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ),
                 ),
               ),
+              const SizedBox(height: 24),
+              const SectionHeader('Garmin Connect'),
+              const ProfileGarminCard(),
               const SizedBox(height: 24),
               const StaggerItem(
                 index: 5,

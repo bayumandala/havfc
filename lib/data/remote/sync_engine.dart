@@ -160,12 +160,9 @@ class SyncEngine {
   ) async {
     final userId = row['user_id'] as String;
     _checkAccount(userId);
-    await supabase.upsertRows(table, [row]);
-    final authoritative = await supabase.fetchRow(
-      table,
-      key,
-      row[key] as String,
-    );
+    final authoritative =
+        await supabase.upsertRow(table, row) ??
+        await supabase.fetchRow(table, key, row[key] as String);
     if (authoritative == null) throw StateError('Baris cloud tidak tersedia.');
     await repo.exclusive(() async {
       _checkAccount(userId);
@@ -254,6 +251,7 @@ class SyncEngine {
     'work_rate_mpm': m.workRateMpm,
     'metrics_json': m.metricsJson,
     'raw_file_path': m.rawFilePath,
+    'external_id': m.externalId,
     'sync_status': 'synced',
     'modified_at': m.editTimestamp ?? m.updatedAt.toUtc().toIso8601String(),
     'deleted_at': m.deletedAt?.toUtc().toIso8601String(),
@@ -320,10 +318,10 @@ class SyncEngine {
     final rawFilePath = cloudPath == null ? null : 'fit/$id.$ext.gz';
     if (existing != null &&
         (existing.venueId != row['venue_id'] ||
-            existing.rawFilePath?.replaceAll('\\\\', '/') != rawFilePath ||
+            existing.rawFilePath?.replaceAll(r'\', '/') != rawFilePath ||
             row['deleted_at'] != null)) {
       final oldPath = existing.rawFilePath;
-      final invalidateRaw = oldPath?.replaceAll('\\\\', '/') != rawFilePath;
+      final invalidateRaw = oldPath?.replaceAll(r'\', '/') != rawFilePath;
       await repo.store.deleteMatchFiles(id, invalidateRaw ? oldPath : null);
     }
     await repo.db
@@ -357,6 +355,11 @@ class SyncEngine {
             workRateMpm: Value((row['work_rate_mpm'] as num?)?.toDouble() ?? 0),
             metricsJson: Value((row['metrics_json'] ?? '{}') as String),
             rawFilePath: Value(rawFilePath),
+            externalId: row.containsKey('external_id')
+                ? Value(row['external_id'] as String?)
+                : existing != null
+                ? Value(existing.externalId)
+                : const Value.absent(),
             syncStatus: const Value('synced'),
             updatedAt: Value(updated),
             editTimestamp: Value(updated.toUtc().toIso8601String()),

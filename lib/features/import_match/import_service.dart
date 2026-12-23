@@ -49,7 +49,9 @@ class MatchPipeline {
   }) async {
     // Heavy parsing + cleaning on background isolates.
     final parsed = await Isolate.run(() => parseTelemetrySync(fileName, bytes));
-    final cleaned = await Isolate.run(() => SignalProcessor.clean(parsed.samples));
+    final cleaned = await Isolate.run(
+      () => SignalProcessor.clean(parsed.samples),
+    );
 
     final venues = await repo.allVenues();
     final c = PitchCalibrator.centroid(parsed.samples);
@@ -62,7 +64,9 @@ class MatchPipeline {
       if (h != null) points = PitchCalibrator.project(cleaned, h);
     }
 
-    final totalDuration = cleaned.isEmpty ? 0.0 : cleaned.last.t - cleaned.first.t;
+    final totalDuration = cleaned.isEmpty
+        ? 0.0
+        : cleaned.last.t - cleaned.first.t;
     final splits = defaultSplitFor(totalDuration, parsed.lapBoundariesSec);
     final metrics = AnalyticsEngine.compute(points, splits, config: config);
 
@@ -84,6 +88,7 @@ class MatchPipeline {
     ProcessedImport p,
     MatchFormData form, {
     String userId = 'local',
+    String? externalId,
   }) {
     return repo.saveImportedMatch(
       userId: userId,
@@ -95,6 +100,7 @@ class MatchPipeline {
       metrics: p.metrics,
       splits: p.splits,
       form: form,
+      externalId: externalId,
     );
   }
 }

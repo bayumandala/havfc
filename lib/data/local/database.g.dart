@@ -1020,6 +1020,17 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _externalIdMeta = const VerificationMeta(
+    'externalId',
+  );
+  @override
+  late final GeneratedColumn<String> externalId = GeneratedColumn<String>(
+    'external_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _syncStatusMeta = const VerificationMeta(
     'syncStatus',
   );
@@ -1090,6 +1101,7 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
     workRateMpm,
     metricsJson,
     rawFilePath,
+    externalId,
     syncStatus,
     editTimestamp,
     updatedAt,
@@ -1278,6 +1290,12 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
         ),
       );
     }
+    if (data.containsKey('external_id')) {
+      context.handle(
+        _externalIdMeta,
+        externalId.isAcceptableOrUnknown(data['external_id']!, _externalIdMeta),
+      );
+    }
     if (data.containsKey('sync_status')) {
       context.handle(
         _syncStatusMeta,
@@ -1408,6 +1426,10 @@ class $MatchesTable extends Matches with TableInfo<$MatchesTable, Match> {
         DriftSqlType.string,
         data['${effectivePrefix}raw_file_path'],
       ),
+      externalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}external_id'],
+      ),
       syncStatus: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}sync_status'],
@@ -1457,6 +1479,7 @@ class Match extends DataClass implements Insertable<Match> {
   final double workRateMpm;
   final String metricsJson;
   final String? rawFilePath;
+  final String? externalId;
   final String syncStatus;
   final String? editTimestamp;
   final DateTime updatedAt;
@@ -1485,6 +1508,7 @@ class Match extends DataClass implements Insertable<Match> {
     required this.workRateMpm,
     required this.metricsJson,
     this.rawFilePath,
+    this.externalId,
     required this.syncStatus,
     this.editTimestamp,
     required this.updatedAt,
@@ -1527,6 +1551,9 @@ class Match extends DataClass implements Insertable<Match> {
     map['metrics_json'] = Variable<String>(metricsJson);
     if (!nullToAbsent || rawFilePath != null) {
       map['raw_file_path'] = Variable<String>(rawFilePath);
+    }
+    if (!nullToAbsent || externalId != null) {
+      map['external_id'] = Variable<String>(externalId);
     }
     map['sync_status'] = Variable<String>(syncStatus);
     if (!nullToAbsent || editTimestamp != null) {
@@ -1576,6 +1603,9 @@ class Match extends DataClass implements Insertable<Match> {
       rawFilePath: rawFilePath == null && nullToAbsent
           ? const Value.absent()
           : Value(rawFilePath),
+      externalId: externalId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(externalId),
       syncStatus: Value(syncStatus),
       editTimestamp: editTimestamp == null && nullToAbsent
           ? const Value.absent()
@@ -1616,6 +1646,7 @@ class Match extends DataClass implements Insertable<Match> {
       workRateMpm: serializer.fromJson<double>(json['workRateMpm']),
       metricsJson: serializer.fromJson<String>(json['metricsJson']),
       rawFilePath: serializer.fromJson<String?>(json['rawFilePath']),
+      externalId: serializer.fromJson<String?>(json['externalId']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
       editTimestamp: serializer.fromJson<String?>(json['editTimestamp']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -1649,6 +1680,7 @@ class Match extends DataClass implements Insertable<Match> {
       'workRateMpm': serializer.toJson<double>(workRateMpm),
       'metricsJson': serializer.toJson<String>(metricsJson),
       'rawFilePath': serializer.toJson<String?>(rawFilePath),
+      'externalId': serializer.toJson<String?>(externalId),
       'syncStatus': serializer.toJson<String>(syncStatus),
       'editTimestamp': serializer.toJson<String?>(editTimestamp),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -1680,6 +1712,7 @@ class Match extends DataClass implements Insertable<Match> {
     double? workRateMpm,
     String? metricsJson,
     Value<String?> rawFilePath = const Value.absent(),
+    Value<String?> externalId = const Value.absent(),
     String? syncStatus,
     Value<String?> editTimestamp = const Value.absent(),
     DateTime? updatedAt,
@@ -1710,6 +1743,7 @@ class Match extends DataClass implements Insertable<Match> {
     workRateMpm: workRateMpm ?? this.workRateMpm,
     metricsJson: metricsJson ?? this.metricsJson,
     rawFilePath: rawFilePath.present ? rawFilePath.value : this.rawFilePath,
+    externalId: externalId.present ? externalId.value : this.externalId,
     syncStatus: syncStatus ?? this.syncStatus,
     editTimestamp: editTimestamp.present
         ? editTimestamp.value
@@ -1762,6 +1796,9 @@ class Match extends DataClass implements Insertable<Match> {
       rawFilePath: data.rawFilePath.present
           ? data.rawFilePath.value
           : this.rawFilePath,
+      externalId: data.externalId.present
+          ? data.externalId.value
+          : this.externalId,
       syncStatus: data.syncStatus.present
           ? data.syncStatus.value
           : this.syncStatus,
@@ -1799,6 +1836,7 @@ class Match extends DataClass implements Insertable<Match> {
           ..write('workRateMpm: $workRateMpm, ')
           ..write('metricsJson: $metricsJson, ')
           ..write('rawFilePath: $rawFilePath, ')
+          ..write('externalId: $externalId, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('editTimestamp: $editTimestamp, ')
           ..write('updatedAt: $updatedAt, ')
@@ -1832,6 +1870,7 @@ class Match extends DataClass implements Insertable<Match> {
     workRateMpm,
     metricsJson,
     rawFilePath,
+    externalId,
     syncStatus,
     editTimestamp,
     updatedAt,
@@ -1864,6 +1903,7 @@ class Match extends DataClass implements Insertable<Match> {
           other.workRateMpm == this.workRateMpm &&
           other.metricsJson == this.metricsJson &&
           other.rawFilePath == this.rawFilePath &&
+          other.externalId == this.externalId &&
           other.syncStatus == this.syncStatus &&
           other.editTimestamp == this.editTimestamp &&
           other.updatedAt == this.updatedAt &&
@@ -1894,6 +1934,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
   final Value<double> workRateMpm;
   final Value<String> metricsJson;
   final Value<String?> rawFilePath;
+  final Value<String?> externalId;
   final Value<String> syncStatus;
   final Value<String?> editTimestamp;
   final Value<DateTime> updatedAt;
@@ -1923,6 +1964,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     this.workRateMpm = const Value.absent(),
     this.metricsJson = const Value.absent(),
     this.rawFilePath = const Value.absent(),
+    this.externalId = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.editTimestamp = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -1953,6 +1995,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     this.workRateMpm = const Value.absent(),
     this.metricsJson = const Value.absent(),
     this.rawFilePath = const Value.absent(),
+    this.externalId = const Value.absent(),
     this.syncStatus = const Value.absent(),
     this.editTimestamp = const Value.absent(),
     required DateTime updatedAt,
@@ -1986,6 +2029,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     Expression<double>? workRateMpm,
     Expression<String>? metricsJson,
     Expression<String>? rawFilePath,
+    Expression<String>? externalId,
     Expression<String>? syncStatus,
     Expression<String>? editTimestamp,
     Expression<DateTime>? updatedAt,
@@ -2016,6 +2060,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
       if (workRateMpm != null) 'work_rate_mpm': workRateMpm,
       if (metricsJson != null) 'metrics_json': metricsJson,
       if (rawFilePath != null) 'raw_file_path': rawFilePath,
+      if (externalId != null) 'external_id': externalId,
       if (syncStatus != null) 'sync_status': syncStatus,
       if (editTimestamp != null) 'edit_timestamp': editTimestamp,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -2048,6 +2093,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     Value<double>? workRateMpm,
     Value<String>? metricsJson,
     Value<String?>? rawFilePath,
+    Value<String?>? externalId,
     Value<String>? syncStatus,
     Value<String?>? editTimestamp,
     Value<DateTime>? updatedAt,
@@ -2078,6 +2124,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
       workRateMpm: workRateMpm ?? this.workRateMpm,
       metricsJson: metricsJson ?? this.metricsJson,
       rawFilePath: rawFilePath ?? this.rawFilePath,
+      externalId: externalId ?? this.externalId,
       syncStatus: syncStatus ?? this.syncStatus,
       editTimestamp: editTimestamp ?? this.editTimestamp,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -2158,6 +2205,9 @@ class MatchesCompanion extends UpdateCompanion<Match> {
     if (rawFilePath.present) {
       map['raw_file_path'] = Variable<String>(rawFilePath.value);
     }
+    if (externalId.present) {
+      map['external_id'] = Variable<String>(externalId.value);
+    }
     if (syncStatus.present) {
       map['sync_status'] = Variable<String>(syncStatus.value);
     }
@@ -2202,6 +2252,7 @@ class MatchesCompanion extends UpdateCompanion<Match> {
           ..write('workRateMpm: $workRateMpm, ')
           ..write('metricsJson: $metricsJson, ')
           ..write('rawFilePath: $rawFilePath, ')
+          ..write('externalId: $externalId, ')
           ..write('syncStatus: $syncStatus, ')
           ..write('editTimestamp: $editTimestamp, ')
           ..write('updatedAt: $updatedAt, ')
@@ -3093,6 +3144,7 @@ typedef $$MatchesTableCreateCompanionBuilder = MatchesCompanion Function({
   Value<double> workRateMpm,
   Value<String> metricsJson,
   Value<String?> rawFilePath,
+  Value<String?> externalId,
   Value<String> syncStatus,
   Value<String?> editTimestamp,
   required DateTime updatedAt,
@@ -3123,6 +3175,7 @@ typedef $$MatchesTableUpdateCompanionBuilder = MatchesCompanion Function({
   Value<double> workRateMpm,
   Value<String> metricsJson,
   Value<String?> rawFilePath,
+  Value<String?> externalId,
   Value<String> syncStatus,
   Value<String?> editTimestamp,
   Value<DateTime> updatedAt,
@@ -3251,6 +3304,11 @@ class $$MatchesTableFilterComposer
 
   ColumnFilters<String> get rawFilePath => $composableBuilder(
     column: $table.rawFilePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get externalId => $composableBuilder(
+    column: $table.externalId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3399,6 +3457,11 @@ class $$MatchesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get externalId => $composableBuilder(
+    column: $table.externalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get syncStatus => $composableBuilder(
     column: $table.syncStatus,
     builder: (column) => ColumnOrderings(column),
@@ -3518,6 +3581,11 @@ class $$MatchesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get externalId => $composableBuilder(
+    column: $table.externalId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get syncStatus => $composableBuilder(
     column: $table.syncStatus,
     builder: (column) => column,
@@ -3586,6 +3654,7 @@ class $$MatchesTableTableManager
                 Value<double> workRateMpm = const Value.absent(),
                 Value<String> metricsJson = const Value.absent(),
                 Value<String?> rawFilePath = const Value.absent(),
+                Value<String?> externalId = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
                 Value<String?> editTimestamp = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -3615,6 +3684,7 @@ class $$MatchesTableTableManager
                 workRateMpm: workRateMpm,
                 metricsJson: metricsJson,
                 rawFilePath: rawFilePath,
+                externalId: externalId,
                 syncStatus: syncStatus,
                 editTimestamp: editTimestamp,
                 updatedAt: updatedAt,
@@ -3646,6 +3716,7 @@ class $$MatchesTableTableManager
                 Value<double> workRateMpm = const Value.absent(),
                 Value<String> metricsJson = const Value.absent(),
                 Value<String?> rawFilePath = const Value.absent(),
+                Value<String?> externalId = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
                 Value<String?> editTimestamp = const Value.absent(),
                 required DateTime updatedAt,
@@ -3675,6 +3746,7 @@ class $$MatchesTableTableManager
                 workRateMpm: workRateMpm,
                 metricsJson: metricsJson,
                 rawFilePath: rawFilePath,
+                externalId: externalId,
                 syncStatus: syncStatus,
                 editTimestamp: editTimestamp,
                 updatedAt: updatedAt,

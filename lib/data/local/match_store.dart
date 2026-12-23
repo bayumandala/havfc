@@ -38,26 +38,34 @@ class MatchStore {
     return MatchStore(dir);
   }
 
+  Future<void> _writeAtomic(File target, List<int> bytes) async {
+    await target.parent.create(recursive: true);
+    final tmp = File('${target.path}.tmp');
+    try {
+      await tmp.writeAsBytes(bytes, flush: true);
+      await tmp.rename(target.path);
+    } catch (_) {
+      if (await tmp.exists()) await tmp.delete();
+      rethrow;
+    }
+  }
+
   Future<String> saveRaw(
     String matchId,
     String fileName,
     Uint8List bytes,
   ) async {
-    final dir = Directory(p.join(root.path, 'fit'));
-    await dir.create(recursive: true);
     final ext = fileName.toLowerCase().endsWith('.gpx') ? 'gpx' : 'fit';
     final rel = p.join('fit', '$matchId.$ext.gz');
     final gz = GZipEncoder().encode(bytes);
-    await File(p.join(root.path, rel)).writeAsBytes(gz);
+    await _writeAtomic(File(p.join(root.path, rel)), gz);
     return rel;
   }
 
   /// Writes raw bytes (gzipped on disk) at an existing relative path.
   Future<void> writeRawAt(String relPath, Uint8List bytes) async {
     final gz = GZipEncoder().encode(bytes);
-    final f = File(p.join(root.path, relPath));
-    await f.parent.create(recursive: true);
-    await f.writeAsBytes(gz);
+    await _writeAtomic(File(p.join(root.path, relPath)), gz);
   }
 
   Future<Uint8List?> loadRaw(String relPath) async {
@@ -79,19 +87,16 @@ class MatchStore {
       return gzip;
     }
     final bytes = Uint8List.fromList(GZipDecoder().decodeBytes(gzip));
-    final file = File(p.join(root.path, relPath));
-    await file.parent.create(recursive: true);
-    await file.writeAsBytes(gzip);
+    await _writeAtomic(File(p.join(root.path, relPath)), gzip);
     return bytes;
   }
 
-  Future<void> saveTrackCache(
+  Future<TrackCache> saveTrackCache(
     String matchId,
     List<TrackPoint> points, {
     double sigmaCells = Defaults.kdeSigmaCells,
   }) async {
     final dir = Directory(p.join(root.path, 'tracks'));
-    await dir.create(recursive: true);
     final normalized = [
       for (final pt in points)
         if (pt.x != null && pt.y != null) [pt.x!, pt.y!],
@@ -109,7 +114,13 @@ class MatchStore {
       'kdeRows': Defaults.kdeGridRows,
     });
     final gz = GZipEncoder().encode(utf8.encode(payload));
-    await File(p.join(dir.path, '$matchId.json.gz')).writeAsBytes(gz);
+    await _writeAtomic(File(p.join(dir.path, '$matchId.json.gz')), gz);
+    return TrackCache(
+      points: points,
+      kde: grid,
+      kdeCols: Defaults.kdeGridCols,
+      kdeRows: Defaults.kdeGridRows,
+    );
   }
 
   Future<TrackCache?> loadTrackCache(String matchId) =>
@@ -118,19 +129,27 @@ class MatchStore {
   Future<TrackCache?> readTrackCache(String matchId) async {
     final f = File(p.join(root.path, 'tracks', '$matchId.json.gz'));
     if (!await f.exists()) return null;
-    final gz = await f.readAsBytes();
-    final json = jsonDecode(
-      utf8.decode(GZipDecoder().decodeBytes(gz)),
-    ) as Map<String, dynamic>;
-    return TrackCache(
-      points: [
-        for (final pt in json['points'] as List)
-          TrackPoint.fromJson(pt as Map<String, dynamic>),
-      ],
-      kde: [for (final v in json['kde'] as List) (v as num).toDouble()],
-      kdeCols: (json['kdeCols'] as num).toInt(),
-      kdeRows: (json['kdeRows'] as num).toInt(),
-    );
+    try {
+      final gz = await f.readAsBytes();
+      final json = jsonDecode(
+        utf8.decode(GZipDecoder().decodeBytes(gz)),
+      ) as Map<String, dynamic>;
+      return TrackCache(
+        points: [
+          for (final pt in json['points'] as List)
+            TrackPoint.fromJson(pt as Map<String, dynamic>),
+        ],
+        kde: [for (final v in json['kde'] as List) (v as num).toDouble()],
+        kdeCols: (json['kdeCols'] as num).toInt(),
+        kdeRows: (json['kdeRows'] as num).toInt(),
+      );
+    } on FormatException {
+      await f.delete();
+      return null;
+    } on TypeError {
+      await f.delete();
+      return null;
+    }
   }
 
   Future<void> clearAccountFiles() async {

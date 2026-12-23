@@ -77,13 +77,6 @@ class SupabaseService {
     }
   }
 
-  // Compatibility for the existing profile screen until it adopts accountProvider.
-  Future<void> signIn(String email, String password) async =>
-      throw const AccountFailure(AccountFailureCode.unavailable);
-
-  Future<void> signUp(String email, String password) async =>
-      throw const AccountFailure(AccountFailureCode.unavailable);
-
   Future<void> signOut() async {
     final action = logout;
     if (action == null) {
@@ -105,6 +98,11 @@ class SupabaseService {
     }
     if (_googleInitialization != null) await GoogleSignIn.instance.signOut();
   }
+
+  Future<Map<String, dynamic>?> upsertRow(
+    String table,
+    Map<String, dynamic> row,
+  ) => client.from(table).upsert(row).select().maybeSingle();
 
   Future<void> upsertRows(String table, List<Map<String, dynamic>> rows) async {
     if (rows.isEmpty) return;
