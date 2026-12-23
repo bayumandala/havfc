@@ -12,6 +12,7 @@ import '../data/repository.dart';
 import '../domain/models/account_state.dart';
 import 'core_providers.dart';
 import 'garmin_sync_provider.dart';
+import 'intervals_sync_provider.dart';
 import 'sync_provider.dart';
 
 final accountProvider = AsyncNotifierProvider<AccountController, AccountState>(
@@ -222,7 +223,8 @@ class AccountController extends AsyncNotifier<AccountState> {
     for (final key in _prefs.getKeys()) {
       if (key == 'last_sync_at' ||
           key.startsWith('last_sync_at:') ||
-          key == GarminSyncNotifier.apiKeyPrefKey) {
+          key == GarminSyncNotifier.apiKeyPrefKey ||
+          key == IntervalsSyncNotifier.apiKeyPrefKey) {
         if (!await _prefs.remove(key)) {
           throw const AccountFailure(AccountFailureCode.logout);
         }
@@ -230,6 +232,7 @@ class AccountController extends AsyncNotifier<AccountState> {
     }
     ref.read(garminPersonalServiceProvider).clearToken();
     ref.invalidate(garminSyncProvider);
+    ref.invalidate(intervalsSyncProvider);
     if (!await _prefs.remove(_logoutKey)) {
       throw const AccountFailure(AccountFailureCode.logout);
     }

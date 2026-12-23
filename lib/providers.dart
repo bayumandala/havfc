@@ -1,9 +1,11 @@
 export 'domain/models/app_update.dart';
 export 'domain/models/garmin_sync.dart';
+export 'domain/models/intervals_sync.dart';
 export 'providers/account_provider.dart';
 export 'providers/app_update_provider.dart';
 export 'providers/core_providers.dart';
 export 'providers/garmin_sync_provider.dart';
+export 'providers/intervals_sync_provider.dart';
 export 'providers/match_helpers.dart';
 export 'providers/settings_provider.dart';
 export 'providers/sync_provider.dart';
