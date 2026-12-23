@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -6,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -60,22 +60,34 @@ class _MatchRecapExportScreenState
   }
 
   Future<void> _pickPhoto() async {
-    final files = await FilePicker.pickFiles(type: FileType.image);
-    if (files.isEmpty || !mounted) return;
-    final file = files.single;
-    final bytes = await file.readAsBytes();
-    final completer = Completer<ui.Image>();
-    ui.decodeImageFromList(bytes, (image) => completer.complete(image));
-    final image = await completer.future;
-    if (!mounted) {
-      image.dispose();
-      return;
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.image);
+      if (files.isEmpty || !mounted) return;
+      final bytes = await files.single.readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes);
+      final ui.Image image;
+      try {
+        image = (await codec.getNextFrame()).image;
+      } finally {
+        codec.dispose();
+      }
+      if (!mounted) {
+        image.dispose();
+        return;
+      }
+      setState(() {
+        _photo?.dispose();
+        _photo = image;
+        _withPhoto = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Foto tidak dapat dibaca. Pilih gambar lain.'),
+        ),
+      );
     }
-    setState(() {
-      _photo?.dispose();
-      _photo = image;
-      _withPhoto = true;
-    });
   }
 
   MatchRecapPainter _painter(PitchDisplayData? pitch) {
@@ -140,6 +152,24 @@ class _MatchRecapExportScreenState
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Match Recap PNG tersimpan di galeri.')),
+      );
+    } on GalException catch (error) {
+      if (!mounted) return;
+      final denied = error.type == GalExceptionType.permissionDenied;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            denied
+                ? 'Izin galeri ditolak. Aktifkan di Pengaturan untuk menyimpan PNG.'
+                : 'Gagal menyimpan PNG: ${error.type.message}',
+          ),
+          action: denied
+              ? SnackBarAction(
+                  label: 'Pengaturan',
+                  onPressed: Geolocator.openAppSettings,
+                )
+              : null,
+        ),
       );
     } catch (error) {
       if (!mounted) return;

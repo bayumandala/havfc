@@ -752,5 +752,3 @@ class _PeriodTab extends StatelessWidget {
     );
   }
 }
-
-
