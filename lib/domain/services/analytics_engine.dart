@@ -65,12 +65,13 @@ class AnalyticsEngine {
     for (var i = 0; i < n; i++) {
       if (!active(i)) continue;
       final kmh = points[i].speedMs * 3.6;
-      final zi = SpeedZones.zoneIndex(kmh,
-          sprintThresholdKmh: config.sprintThresholdKmh);
+      final zi = SpeedZones.zoneIndex(
+        kmh,
+        sprintThresholdKmh: config.sprintThresholdKmh,
+      );
       speedDist[SpeedZones.keys[zi]] =
           speedDist[SpeedZones.keys[zi]]! + distStep[i];
-      speedTime[SpeedZones.keys[zi]] =
-          speedTime[SpeedZones.keys[zi]]! + dt[i];
+      speedTime[SpeedZones.keys[zi]] = speedTime[SpeedZones.keys[zi]]! + dt[i];
       activeDuration += dt[i];
       activeDistance += distStep[i];
       if (kmh > topSpeed) topSpeed = kmh;
@@ -88,11 +89,14 @@ class AnalyticsEngine {
     final sprintSegments = <_SprintSegment>[];
     int? segStart;
     for (var i = 0; i <= n; i++) {
-      final isSprint = i < n &&
+      final isCandidate =
+          i < n &&
           active(i) &&
-          points[i].speedMs * 3.6 >= config.sprintThresholdKmh &&
+          points[i].speedMs * 3.6 >= config.sprintThresholdKmh;
+      final continues =
+          isCandidate &&
           (segStart == null || points[i].t - points[i - 1].t <= 3.0);
-      if (isSprint) {
+      if (continues) {
         segStart ??= i;
         continue;
       }
@@ -106,6 +110,7 @@ class AnalyticsEngine {
         }
         segStart = null;
       }
+      if (isCandidate) segStart = i;
     }
 
     var sprintCount = 0;
@@ -127,8 +132,10 @@ class AnalyticsEngine {
         dist += distStep[i];
         final kmh = points[i].speedMs * 3.6;
         if (kmh > top) top = kmh;
-        final zi = SpeedZones.zoneIndex(kmh,
-            sprintThresholdKmh: config.sprintThresholdKmh);
+        final zi = SpeedZones.zoneIndex(
+          kmh,
+          sprintThresholdKmh: config.sprintThresholdKmh,
+        );
         if (zi >= 3) hsrDist += distStep[i];
         final hr = points[i].hr;
         if (hr != null) {
@@ -166,14 +173,16 @@ class AnalyticsEngine {
     return MatchMetrics(
       totalDistanceM: points.last.distanceM,
       topSpeedKmh: topSpeed,
-      avgSpeedKmh:
-          activeDuration > 0 ? activeDistance / activeDuration * 3.6 : 0,
+      avgSpeedKmh: activeDuration > 0
+          ? activeDistance / activeDuration * 3.6
+          : 0,
       sprintCount: sprintCount,
       sprintDistanceM: sprintDistance,
       avgHr: hrCount > 0 ? hrSum / hrCount : null,
       maxHr: maxHr,
-      workRateMpm:
-          activeDuration > 0 ? activeDistance / (activeDuration / 60.0) : 0,
+      workRateMpm: activeDuration > 0
+          ? activeDistance / (activeDuration / 60.0)
+          : 0,
       activeDurationSec: activeDuration,
       speedZoneDistanceM: speedDist,
       speedZoneTimeSec: speedTime,

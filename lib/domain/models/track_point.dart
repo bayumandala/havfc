@@ -63,38 +63,38 @@ class TrackPoint {
   double get speedKmh => speedMs * 3.6;
 
   TrackPoint withPitch(double px, double py) => TrackPoint(
-        t: t,
-        lat: lat,
-        lon: lon,
-        speedMs: speedMs,
-        hr: hr,
-        cadence: cadence,
-        distanceM: distanceM,
-        x: px,
-        y: py,
-      );
+    t: t,
+    lat: lat,
+    lon: lon,
+    speedMs: speedMs,
+    hr: hr,
+    cadence: cadence,
+    distanceM: distanceM,
+    x: px,
+    y: py,
+  );
 
   Map<String, dynamic> toJson() => {
-        't': t,
-        'lat': lat,
-        'lon': lon,
-        'speedMs': speedMs,
-        if (hr != null) 'hr': hr,
-        if (cadence != null) 'cadence': cadence,
-        'distanceM': distanceM,
-        if (x != null) 'x': x,
-        if (y != null) 'y': y,
-      };
+    't': t,
+    'lat': lat,
+    'lon': lon,
+    'speedMs': speedMs,
+    if (hr != null) 'hr': hr,
+    if (cadence != null) 'cadence': cadence,
+    'distanceM': distanceM,
+    if (x != null) 'x': x,
+    if (y != null) 'y': y,
+  };
 
   factory TrackPoint.fromJson(Map<String, dynamic> j) => TrackPoint(
-        t: (j['t'] as num).toDouble(),
-        lat: (j['lat'] as num).toDouble(),
-        lon: (j['lon'] as num).toDouble(),
-        speedMs: (j['speedMs'] as num).toDouble(),
-        hr: (j['hr'] as num?)?.toDouble(),
-        cadence: (j['cadence'] as num?)?.toDouble(),
-        distanceM: (j['distanceM'] as num).toDouble(),
-        x: (j['x'] as num?)?.toDouble(),
-        y: (j['y'] as num?)?.toDouble(),
-      );
+    t: (j['t'] as num).toDouble(),
+    lat: (j['lat'] as num).toDouble(),
+    lon: (j['lon'] as num).toDouble(),
+    speedMs: (j['speedMs'] as num).toDouble(),
+    hr: (j['hr'] as num?)?.toDouble(),
+    cadence: (j['cadence'] as num?)?.toDouble(),
+    distanceM: (j['distanceM'] as num).toDouble(),
+    x: (j['x'] as num?)?.toDouble(),
+    y: (j['y'] as num?)?.toDouble(),
+  );
 }

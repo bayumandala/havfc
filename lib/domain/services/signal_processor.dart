@@ -13,7 +13,8 @@ class SignalProcessor {
   }) {
     if (raw.isEmpty) return [];
 
-    final sorted = List<RawSample>.from(raw)..sort((a, b) => a.t.compareTo(b.t));
+    final sorted = List<RawSample>.from(raw)
+      ..sort((a, b) => a.t.compareTo(b.t));
     final n = sorted.length;
 
     final lats = [for (final s in sorted) s.lat];
@@ -30,11 +31,16 @@ class SignalProcessor {
         outlier[i] = true;
         continue;
       }
-      final step = haversineM(sorted[lastValid].lat, sorted[lastValid].lon,
-          sorted[i].lat, sorted[i].lon);
+      final step = haversineM(
+        sorted[lastValid].lat,
+        sorted[lastValid].lon,
+        sorted[i].lat,
+        sorted[i].lon,
+      );
       final derivedSpeed = step / gap;
       final reportedSpeed = sorted[i].speedMs;
-      final speedTooHigh = (reportedSpeed != null &&
+      final speedTooHigh =
+          (reportedSpeed != null &&
               reportedSpeed > Defaults.gpsOutlierSpeedMs) ||
           derivedSpeed > Defaults.gpsOutlierSpeedMs;
       final bigJump = gap <= 1.5 && step > Defaults.gpsOutlierJumpM;
@@ -69,8 +75,14 @@ class SignalProcessor {
     // Recompute cumulative distance from cleaned coordinates.
     final dists = List<double>.filled(n, 0);
     for (var i = 1; i < n; i++) {
-      dists[i] = dists[i - 1] +
-          haversineM(cleanLat[i - 1], cleanLon[i - 1], cleanLat[i], cleanLon[i]);
+      dists[i] =
+          dists[i - 1] +
+          haversineM(
+            cleanLat[i - 1],
+            cleanLon[i - 1],
+            cleanLat[i],
+            cleanLon[i],
+          );
     }
 
     // Instant speed: reported when present (FIT), otherwise derived.

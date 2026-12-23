@@ -1,9 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:havfc/core/utils/format.dart';
+import 'package:havfc/data/local/match_store.dart';
 import 'package:havfc/domain/services/pitch_calibrator.dart';
 import 'package:havfc/domain/services/signal_processor.dart';
 import 'package:havfc/domain/models/track_point.dart';
 import 'package:havfc/domain/services/analytics_engine.dart';
+import 'package:havfc/domain/services/track_interpolation.dart';
 import 'package:havfc/domain/models/match_metrics.dart';
 import 'package:havfc/core/constants/defaults.dart';
 
@@ -35,10 +39,7 @@ void main() {
       expect(p.x, closeTo(0.5, 1e-5));
       expect(p.y, closeTo(0.5, 1e-5));
     }
-    final m = AnalyticsEngine.compute(
-      projected,
-      SplitConfig.noGap(2),
-    );
+    final m = AnalyticsEngine.compute(projected, SplitConfig.noGap(2));
     expect(m.avgX, closeTo(0.5, 1e-5));
     expect(m.avgY, closeTo(0.5, 1e-5));
   });
@@ -77,16 +78,42 @@ void main() {
   });
 
   test('metrics json roundtrip preserves halves', () {
-    final m = AnalyticsEngine.compute(
-      [
-        const TrackPoint(t: 0, lat: 0, lon: 0, speedMs: 2, distanceM: 0),
-        const TrackPoint(t: 1, lat: 0, lon: 0, speedMs: 3, distanceM: 2),
-      ],
-      const SplitConfig(firstHalfEndSec: 1, secondHalfStartSec: 1),
-    );
+    final m = AnalyticsEngine.compute([
+      const TrackPoint(t: 0, lat: 0, lon: 0, speedMs: 2, distanceM: 0),
+      const TrackPoint(t: 1, lat: 0, lon: 0, speedMs: 3, distanceM: 2),
+    ], const SplitConfig(firstHalfEndSec: 1, secondHalfStartSec: 1));
     final back = MatchMetrics.fromJson(m.toJson());
     expect(back.half1.distanceM, m.half1.distanceM);
     expect(back.half2.durationSec, m.half2.durationSec);
     expect(back.hrZoneTimeSec.length, 5);
   });
+
+  test('interpolateTrackForDisplay caps huge timestamp gaps without OOM', () {
+    final pts = [
+      const TrackPoint(t: 0, lat: -6.2, lon: 106.8, speedMs: 0, distanceM: 0),
+      const TrackPoint(
+        t: 86400 * 30,
+        lat: -6.2,
+        lon: 106.8,
+        speedMs: 0,
+        distanceM: 0,
+      ),
+    ];
+    final display = interpolateTrackForDisplay(pts);
+    expect(display.length, 2);
+  });
+
+  test(
+    'MatchStore.readTrackCache removes corrupt cache and returns null',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('havfc_store_test_');
+      addTearDown(() => dir.delete(recursive: true));
+      final store = MatchStore(dir);
+      final corrupt = File('${dir.path}/tracks/m1.json.gz');
+      await corrupt.parent.create(recursive: true);
+      await corrupt.writeAsBytes([0x01, 0x02, 0x03]);
+      expect(await store.readTrackCache('m1'), isNull);
+      expect(await corrupt.exists(), isFalse);
+    },
+  );
 }

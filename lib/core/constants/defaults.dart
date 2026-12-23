@@ -3,36 +3,36 @@ enum PitchFormat { elevenV11, miniSoccer, futsal }
 
 extension PitchFormatX on PitchFormat {
   String get code => switch (this) {
-        PitchFormat.elevenV11 => '11v11',
-        PitchFormat.miniSoccer => 'mini_soccer',
-        PitchFormat.futsal => 'futsal',
-      };
+    PitchFormat.elevenV11 => '11v11',
+    PitchFormat.miniSoccer => 'mini_soccer',
+    PitchFormat.futsal => 'futsal',
+  };
 
   String get label => switch (this) {
-        PitchFormat.elevenV11 => '11v11',
-        PitchFormat.miniSoccer => 'Mini Soccer 7v7/8v8',
-        PitchFormat.futsal => 'Futsal Outdoor',
-      };
+    PitchFormat.elevenV11 => '11v11',
+    PitchFormat.miniSoccer => 'Mini Soccer 7v7/8v8',
+    PitchFormat.futsal => 'Futsal Outdoor',
+  };
 
   double get lengthM => switch (this) {
-        PitchFormat.elevenV11 => 105,
-        PitchFormat.miniSoccer => 50,
-        PitchFormat.futsal => 40,
-      };
+    PitchFormat.elevenV11 => 105,
+    PitchFormat.miniSoccer => 50,
+    PitchFormat.futsal => 40,
+  };
 
   double get widthM => switch (this) {
-        PitchFormat.elevenV11 => 68,
-        PitchFormat.miniSoccer => 30,
-        PitchFormat.futsal => 20,
-      };
+    PitchFormat.elevenV11 => 68,
+    PitchFormat.miniSoccer => 30,
+    PitchFormat.futsal => 20,
+  };
 }
 
 PitchFormat pitchFormatFromCode(String? code) => switch (code) {
-      '11v11' => PitchFormat.elevenV11,
-      'mini_soccer' => PitchFormat.miniSoccer,
-      'futsal' => PitchFormat.futsal,
-      _ => PitchFormat.elevenV11,
-    };
+  '11v11' => PitchFormat.elevenV11,
+  'mini_soccer' => PitchFormat.miniSoccer,
+  'futsal' => PitchFormat.futsal,
+  _ => PitchFormat.elevenV11,
+};
 
 /// Speed zone classification (km/h) — spec section 3.3.
 class SpeedZones {

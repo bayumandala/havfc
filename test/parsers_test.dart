@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fit_tool/fit_tool.dart';
@@ -43,7 +44,8 @@ void main() {
   test('FIT synthetic file roundtrip with records + laps', () {
     final builder = FitFileBuilder();
     final start = DateTime.utc(2026, 1, 10, 8);
-    int tsMs(int sec) => start.add(Duration(seconds: sec)).millisecondsSinceEpoch;
+    int tsMs(int sec) =>
+        start.add(Duration(seconds: sec)).millisecondsSinceEpoch;
 
     for (var i = 0; i < 10; i++) {
       final m = RecordMessage();
@@ -78,6 +80,20 @@ void main() {
     expect(parsed.startTime, start);
     // lap2 starts at t=4 -> boundary candidate
     expect(parsed.lapBoundariesSec.any((t) => (t - 4.0).abs() < 1e-9), isTrue);
+  });
+
+  test('telemetry dispatcher decodes UTF-8 GPX with BOM', () {
+    const xml =
+        '\uFEFF<?xml version="1.0" encoding="UTF-8"?>'
+        '<gpx><trk><name>Lapangan café</name><trkseg>'
+        '<trkpt lat="-6.2" lon="106.8"><time>2026-01-10T08:00:00Z</time></trkpt>'
+        '</trkseg></trk></gpx>';
+    final parsed = parseTelemetrySync(
+      'utf8.gpx',
+      Uint8List.fromList(utf8.encode(xml)),
+    );
+    expect(parsed.sourceFormat, 'gpx');
+    expect(parsed.samples.length, 1);
   });
 
   test('telemetry dispatcher rejects unsupported extension', () {

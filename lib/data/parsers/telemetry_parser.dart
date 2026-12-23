@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../domain/models/track_point.dart';
@@ -9,7 +10,9 @@ ParsedTelemetry parseTelemetrySync(String fileName, Uint8List bytes) {
   final lower = fileName.toLowerCase();
   if (lower.endsWith('.fit')) return parseFitBytes(bytes);
   if (lower.endsWith('.gpx')) {
-    return parseGpxString(String.fromCharCodes(bytes));
+    var text = utf8.decode(bytes, allowMalformed: true);
+    if (text.startsWith('\uFEFF')) text = text.substring(1);
+    return parseGpxString(text);
   }
   throw const FormatException('Format tidak didukung. Gunakan .FIT atau .GPX.');
 }

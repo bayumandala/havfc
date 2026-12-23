@@ -22,6 +22,7 @@ class DisplayTrackPoint {
 /// Fills gaps in the display timeline without changing any source points.
 List<DisplayTrackPoint> interpolateTrackForDisplay(List<TrackPoint> points) {
   const intervalSec = 5;
+  const maxGapSec = 3600;
   if (points.any((point) => !point.t.isFinite)) {
     throw ArgumentError('Display track timestamps must be finite.');
   }
@@ -44,6 +45,7 @@ List<DisplayTrackPoint> interpolateTrackForDisplay(List<TrackPoint> points) {
 
     final next = ordered[i + 1];
     final gap = next.t - point.t;
+    if (gap > maxGapSec) continue;
     final hasProjection =
         point.x != null && point.y != null && next.x != null && next.y != null;
     for (var offset = intervalSec; offset < gap; offset += intervalSec) {

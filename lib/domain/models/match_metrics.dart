@@ -18,24 +18,24 @@ class HalfMetrics {
   });
 
   Map<String, dynamic> toJson() => {
-        'distanceM': distanceM,
-        'durationSec': durationSec,
-        'workRateMpm': workRateMpm,
-        'hsrDistanceM': hsrDistanceM,
-        'sprintCount': sprintCount,
-        'topSpeedKmh': topSpeedKmh,
-        'avgHr': avgHr,
-      };
+    'distanceM': distanceM,
+    'durationSec': durationSec,
+    'workRateMpm': workRateMpm,
+    'hsrDistanceM': hsrDistanceM,
+    'sprintCount': sprintCount,
+    'topSpeedKmh': topSpeedKmh,
+    'avgHr': avgHr,
+  };
 
   factory HalfMetrics.fromJson(Map<String, dynamic> j) => HalfMetrics(
-        distanceM: (j['distanceM'] as num).toDouble(),
-        durationSec: (j['durationSec'] as num).toDouble(),
-        workRateMpm: (j['workRateMpm'] as num).toDouble(),
-        hsrDistanceM: (j['hsrDistanceM'] as num).toDouble(),
-        sprintCount: (j['sprintCount'] as num).toInt(),
-        topSpeedKmh: (j['topSpeedKmh'] as num).toDouble(),
-        avgHr: (j['avgHr'] as num?)?.toDouble(),
-      );
+    distanceM: (j['distanceM'] as num).toDouble(),
+    durationSec: (j['durationSec'] as num).toDouble(),
+    workRateMpm: (j['workRateMpm'] as num).toDouble(),
+    hsrDistanceM: (j['hsrDistanceM'] as num).toDouble(),
+    sprintCount: (j['sprintCount'] as num).toInt(),
+    topSpeedKmh: (j['topSpeedKmh'] as num).toDouble(),
+    avgHr: (j['avgHr'] as num?)?.toDouble(),
+  );
 }
 
 /// Half-time configuration in seconds from session start.
@@ -50,14 +50,14 @@ class SplitConfig {
   });
 
   Map<String, dynamic> toJson() => {
-        'firstHalfEnd': firstHalfEndSec,
-        'secondHalfStart': secondHalfStartSec,
-      };
+    'firstHalfEnd': firstHalfEndSec,
+    'secondHalfStart': secondHalfStartSec,
+  };
 
   factory SplitConfig.fromJson(Map<String, dynamic> j) => SplitConfig(
-        firstHalfEndSec: (j['firstHalfEnd'] as num).toDouble(),
-        secondHalfStartSec: (j['secondHalfStart'] as num).toDouble(),
-      );
+    firstHalfEndSec: (j['firstHalfEnd'] as num).toDouble(),
+    secondHalfStartSec: (j['secondHalfStart'] as num).toDouble(),
+  );
 
   factory SplitConfig.noGap(double totalDurationSec) {
     final mid = totalDurationSec / 2;
@@ -109,46 +109,46 @@ class MatchMetrics {
   });
 
   Map<String, dynamic> toJson() => {
-        'totalDistanceM': totalDistanceM,
-        'topSpeedKmh': topSpeedKmh,
-        'avgSpeedKmh': avgSpeedKmh,
-        'sprintCount': sprintCount,
-        'sprintDistanceM': sprintDistanceM,
-        'avgHr': avgHr,
-        'maxHr': maxHr,
-        'workRateMpm': workRateMpm,
-        'activeDurationSec': activeDurationSec,
-        'speedZoneDistanceM': speedZoneDistanceM,
-        'speedZoneTimeSec': speedZoneTimeSec,
-        'hrZoneTimeSec': hrZoneTimeSec,
-        'half1': half1.toJson(),
-        'half2': half2.toJson(),
-        'workRateDropPct': workRateDropPct,
-        'hsrDropPct': hsrDropPct,
-        'avgX': avgX,
-        'avgY': avgY,
-      };
+    'totalDistanceM': totalDistanceM,
+    'topSpeedKmh': topSpeedKmh,
+    'avgSpeedKmh': avgSpeedKmh,
+    'sprintCount': sprintCount,
+    'sprintDistanceM': sprintDistanceM,
+    'avgHr': avgHr,
+    'maxHr': maxHr,
+    'workRateMpm': workRateMpm,
+    'activeDurationSec': activeDurationSec,
+    'speedZoneDistanceM': speedZoneDistanceM,
+    'speedZoneTimeSec': speedZoneTimeSec,
+    'hrZoneTimeSec': hrZoneTimeSec,
+    'half1': half1.toJson(),
+    'half2': half2.toJson(),
+    'workRateDropPct': workRateDropPct,
+    'hsrDropPct': hsrDropPct,
+    'avgX': avgX,
+    'avgY': avgY,
+  };
 
   factory MatchMetrics.fromJson(Map<String, dynamic> j) => MatchMetrics(
-        totalDistanceM: (j['totalDistanceM'] as num).toDouble(),
-        topSpeedKmh: (j['topSpeedKmh'] as num).toDouble(),
-        avgSpeedKmh: (j['avgSpeedKmh'] as num).toDouble(),
-        sprintCount: (j['sprintCount'] as num).toInt(),
-        sprintDistanceM: (j['sprintDistanceM'] as num).toDouble(),
-        avgHr: (j['avgHr'] as num?)?.toDouble(),
-        maxHr: (j['maxHr'] as num?)?.toDouble(),
-        workRateMpm: (j['workRateMpm'] as num).toDouble(),
-        activeDurationSec: (j['activeDurationSec'] as num).toDouble(),
-        speedZoneDistanceM: _doubleMap(j['speedZoneDistanceM']),
-        speedZoneTimeSec: _doubleMap(j['speedZoneTimeSec']),
-        hrZoneTimeSec: _doubleMap(j['hrZoneTimeSec']),
-        half1: HalfMetrics.fromJson(j['half1'] as Map<String, dynamic>),
-        half2: HalfMetrics.fromJson(j['half2'] as Map<String, dynamic>),
-        workRateDropPct: (j['workRateDropPct'] as num).toDouble(),
-        hsrDropPct: (j['hsrDropPct'] as num).toDouble(),
-        avgX: (j['avgX'] as num?)?.toDouble(),
-        avgY: (j['avgY'] as num?)?.toDouble(),
-      );
+    totalDistanceM: (j['totalDistanceM'] as num).toDouble(),
+    topSpeedKmh: (j['topSpeedKmh'] as num).toDouble(),
+    avgSpeedKmh: (j['avgSpeedKmh'] as num).toDouble(),
+    sprintCount: (j['sprintCount'] as num).toInt(),
+    sprintDistanceM: (j['sprintDistanceM'] as num).toDouble(),
+    avgHr: (j['avgHr'] as num?)?.toDouble(),
+    maxHr: (j['maxHr'] as num?)?.toDouble(),
+    workRateMpm: (j['workRateMpm'] as num).toDouble(),
+    activeDurationSec: (j['activeDurationSec'] as num).toDouble(),
+    speedZoneDistanceM: _doubleMap(j['speedZoneDistanceM']),
+    speedZoneTimeSec: _doubleMap(j['speedZoneTimeSec']),
+    hrZoneTimeSec: _doubleMap(j['hrZoneTimeSec']),
+    half1: HalfMetrics.fromJson(j['half1'] as Map<String, dynamic>),
+    half2: HalfMetrics.fromJson(j['half2'] as Map<String, dynamic>),
+    workRateDropPct: (j['workRateDropPct'] as num).toDouble(),
+    hsrDropPct: (j['hsrDropPct'] as num).toDouble(),
+    avgX: (j['avgX'] as num?)?.toDouble(),
+    avgY: (j['avgY'] as num?)?.toDouble(),
+  );
 
   static Map<String, double> _doubleMap(dynamic raw) =>
       (raw as Map<String, dynamic>).map(

@@ -30,15 +30,17 @@ ParsedTelemetry parseFitBytes(Uint8List bytes) {
       if (tsMs == null || lat == null || lon == null) continue;
       if (lat == 0 && lon == 0) continue; // no GPS fix yet
       firstTsMs ??= tsMs;
-      samples.add(RawSample(
-        t: (tsMs - firstTsMs) / 1000.0,
-        lat: lat,
-        lon: lon,
-        speedMs: message.enhancedSpeed ?? message.speed,
-        hr: message.heartRate?.toDouble(),
-        cadence: message.cadence?.toDouble(),
-        distanceM: message.distance,
-      ));
+      samples.add(
+        RawSample(
+          t: (tsMs - firstTsMs) / 1000.0,
+          lat: lat,
+          lon: lon,
+          speedMs: message.enhancedSpeed ?? message.speed,
+          hr: message.heartRate?.toDouble(),
+          cadence: message.cadence?.toDouble(),
+          distanceM: message.distance,
+        ),
+      );
     } else if (message is LapMessage) {
       final start = message.startTime;
       if (start != null) lapStartsMs.add(start);

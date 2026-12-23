@@ -9,16 +9,18 @@ List<TrackPoint> _track(List<double> speedsMs, {List<double>? hr}) {
   final pts = <TrackPoint>[];
   for (var i = 0; i < speedsMs.length; i++) {
     if (i > 0) dist += speedsMs[i - 1]; // 1 s interval
-    pts.add(TrackPoint(
-      t: i.toDouble(),
-      lat: -6.2,
-      lon: 106.8 + dist * 1e-5,
-      speedMs: speedsMs[i],
-      hr: hr == null ? null : hr[i],
-      distanceM: dist,
-      x: 0.2 + 0.1 * (i % 5),
-      y: 0.5,
-    ));
+    pts.add(
+      TrackPoint(
+        t: i.toDouble(),
+        lat: -6.2,
+        lon: 106.8 + dist * 1e-5,
+        speedMs: speedsMs[i],
+        hr: hr == null ? null : hr[i],
+        distanceM: dist,
+        x: 0.2 + 0.1 * (i % 5),
+        y: 0.5,
+      ),
+    );
   }
   return pts;
 }
@@ -48,6 +50,33 @@ void main() {
     expect(m.sprintCount, 1);
     expect(m.topSpeedKmh, closeTo(28.8, 1e-9));
     expect(m.sprintDistanceM, closeTo(16.0, 1e-9));
+  });
+
+  test('sprint right after >3s gap starts a new segment instead of dropping first sample', () {
+    final pts = [
+      const TrackPoint(t: 0, lat: -6.2, lon: 106.8, speedMs: 8.0, distanceM: 0),
+      const TrackPoint(t: 1, lat: -6.2, lon: 106.8, speedMs: 8.0, distanceM: 8),
+      // 5s gap (> 3.0s) directly into another 2-sample sprint (t=6..7, dur=2s >= 1.5s)
+      const TrackPoint(
+        t: 6,
+        lat: -6.2,
+        lon: 106.8,
+        speedMs: 8.0,
+        distanceM: 16,
+      ),
+      const TrackPoint(
+        t: 7,
+        lat: -6.2,
+        lon: 106.8,
+        speedMs: 8.0,
+        distanceM: 24,
+      ),
+    ];
+    final m = AnalyticsEngine.compute(
+      pts,
+      const SplitConfig(firstHalfEndSec: 10, secondHalfStartSec: 10),
+    );
+    expect(m.sprintCount, 2);
   });
 
   test('single sprint sample is not counted', () {

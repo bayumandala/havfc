@@ -28,10 +28,7 @@ class Homography {
   List<double>? apply(double x, double y) {
     final w = m[6] * x + m[7] * y + m[8];
     if (w.abs() < 1e-12) return null;
-    return [
-      (m[0] * x + m[1] * y + m[2]) / w,
-      (m[3] * x + m[4] * y + m[5]) / w,
-    ];
+    return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w];
   }
 
   Map<String, dynamic> toJson() => {'m': m};

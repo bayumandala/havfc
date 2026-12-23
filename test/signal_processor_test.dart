@@ -16,7 +16,9 @@ void main() {
     expect(pts[2].lat, closeTo(0.00002, 1e-9));
     // Recovered speed for that point stays lower than the 11.5 m/s outlier cap
     // after EMA; raw derived speed was ~111 m/s.
-    final maxSmoothed = pts.map((p) => p.speedMs).reduce((a, b) => a > b ? a : b);
+    final maxSmoothed = pts
+        .map((p) => p.speedMs)
+        .reduce((a, b) => a > b ? a : b);
     expect(maxSmoothed, lessThan(5.0));
   });
 
@@ -34,7 +36,12 @@ void main() {
   test('EMA smooths speed spike without dropping all peaks', () {
     final raw = [
       for (var i = 0; i < 6; i++)
-        RawSample(t: i.toDouble(), lat: i * 0.00005, lon: 0, speedMs: i == 2 ? 8.0 : 1.0),
+        RawSample(
+          t: i.toDouble(),
+          lat: i * 0.00005,
+          lon: 0,
+          speedMs: i == 2 ? 8.0 : 1.0,
+        ),
     ];
     final pts = SignalProcessor.clean(raw, alpha: 0.35);
     // EMA alpha 0.35: v2 = 0.35*8 + 0.65*1 = 3.45

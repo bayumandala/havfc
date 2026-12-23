@@ -41,13 +41,7 @@ ParsedTelemetry parseGpxString(String xmlString) {
       t = prevT == null ? 0 : prevT + 1;
     }
     prevT = t;
-    samples.add(RawSample(
-      t: t,
-      lat: lat,
-      lon: lon,
-      hr: hr,
-      speedMs: null,
-    ));
+    samples.add(RawSample(t: t, lat: lat, lon: lon, hr: hr, speedMs: null));
   }
 
   if (samples.isEmpty || startTime == null) {
