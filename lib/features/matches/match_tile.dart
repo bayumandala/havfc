@@ -1,53 +1,50 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/palette.dart';
 import '../../core/theme/widgets.dart';
 import '../../core/utils/format.dart';
 import '../../data/local/database.dart';
+import '../../providers.dart';
+import '../match_detail/pitch_painters.dart';
 
 class MatchTile extends StatelessWidget {
   final Match match;
   final String? venueName;
   final VoidCallback onTap;
+  final bool compact;
+  final bool featured;
 
   const MatchTile({
     super.key,
     required this.match,
     this.venueName,
     required this.onTap,
+    this.compact = false,
+    this.featured = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final hasScore = match.scoreFor > 0 || match.scoreAgainst > 0;
-    var resultBg = HavColors.sage.withValues(alpha: 0.2);
-    var resultText = HavColors.ink;
-    var resultTitle = 'MATCH';
-
-    if (hasScore) {
-      if (match.scoreFor > match.scoreAgainst) {
-        resultBg = const Color(0xFFD1E7DD);
-        resultText = const Color(0xFF0F5132);
-        resultTitle = 'MENANG';
-      } else if (match.scoreFor < match.scoreAgainst) {
-        resultBg = const Color(0xFFF8D7DA);
-        resultText = const Color(0xFF842029);
-        resultTitle = 'KALAH';
-      } else {
-        resultBg = const Color(0xFFFFF3CD);
-        resultText = const Color(0xFF664D03);
-        resultTitle = 'SERI';
-      }
-    }
-
+    final type = Theme.of(context).textTheme;
+    final color = Theme.of(context).brightness == Brightness.dark
+        ? HavColors.background
+        : switch (match.result) {
+            'Menang' => HavColors.positiveInk,
+            'Kalah' => HavColors.heatPeak,
+            _ => HavColors.inkSecondary,
+          };
+    final stats = [
+      ('Jarak', fmtKm(match.totalDistanceM)),
+      ('Top Speed', fmtSpeedKmh(match.topSpeedKmh)),
+      ('Sprint', '${match.sprintCount}×'),
+    ];
     return BouncyTap(
-      pressedScale: 0.97,
       child: HavCard(
         padding: EdgeInsets.zero,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -55,147 +52,115 @@ class MatchTile extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: resultBg,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        resultTitle,
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: resultText,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        match.title.isEmpty ? 'Pertandingan' : match.title,
-                        style: theme.textTheme.titleMedium,
-                        maxLines: 1,
+                        [fmtDate(match.playedAt), ?venueName].join(' · '),
+                        style: type.bodySmall,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: HavColors.inkSecondary,
-                    ),
+                    if (match.hasScore)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.09),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          match.result.toUpperCase(),
+                          style: type.labelSmall?.copyWith(
+                            color: color,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Icon(
-                      Icons.calendar_today_rounded,
-                      size: 13,
-                      color: HavColors.inkSecondary,
+                    Expanded(
+                      child: Text(
+                        match.title.isEmpty ? 'Pertandingan' : match.title,
+                        style: type.titleMedium,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      fmtDate(match.playedAt),
-                      style: theme.textTheme.bodySmall,
+                    const SizedBox(width: 8),
+                    Text(match.scoreLabel, style: type.headlineSmall),
+                  ],
+                ),
+                if (compact)
+                  Text(stats.first.$2, style: type.bodySmall)
+                else ...[
+                  const Divider(height: 24),
+                  if (featured && venueName != null)
+                    Consumer(
+                      builder: (context, ref, child) {
+                        final cache = ref.watch(thumbnailProvider(match));
+                        if (cache.isLoading) {
+                          return const LinearProgressIndicator();
+                        }
+                        final data = cache.value;
+                        if (data == null ||
+                            data.kde.isEmpty ||
+                            !data.kde.any((v) => v > 0)) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Hero(
+                            tag: 'pitch-${match.id}',
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: AspectRatio(
+                                aspectRatio: defaultPitchAspectRatio,
+                                child: CustomPaint(
+                                  painter: PitchHeatmapPainter(
+                                    grid: data.kde,
+                                    cols: data.kdeCols,
+                                    rows: data.kdeRows,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                    if (venueName != null) ...[
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          '•  $venueName',
-                          style: theme.textTheme.bodySmall,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                  Wrap(
+                    spacing: 20,
+                    runSpacing: 12,
+                    children: [
+                      for (final (label, value) in stats)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(value, style: type.titleMedium),
+                            Text(label, style: type.bodySmall),
+                          ],
                         ),
-                      ),
                     ],
-                  ],
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Divider(height: 1),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    Expanded(
-                      child: _miniStat(
-                        theme,
-                        label: 'Jarak',
-                        value: fmtKm(match.totalDistanceM),
-                        icon: Icons.directions_run_rounded,
+                  ),
+                  if (featured)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 16),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text('Lihat analisis lengkap')),
+                          Icon(Icons.arrow_forward_rounded),
+                        ],
                       ),
                     ),
-                    Expanded(
-                      child: _miniStat(
-                        theme,
-                        label: 'Top Speed',
-                        value: fmtSpeedKmh(match.topSpeedKmh),
-                        icon: Icons.speed_rounded,
-                      ),
-                    ),
-                    Expanded(
-                      child: _miniStat(
-                        theme,
-                        label: 'Sprint',
-                        value: '${match.sprintCount}x',
-                        icon: Icons.bolt_rounded,
-                      ),
-                    ),
-                    Expanded(
-                      child: _miniStat(
-                        theme,
-                        label: 'Work Rate',
-                        value: fmtMpm(match.workRateMpm),
-                        icon: Icons.timer_outlined,
-                      ),
-                    ),
-                  ],
-                ),
+                ],
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _miniStat(
-    ThemeData theme, {
-    required String label,
-    required String value,
-    required IconData icon,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Column(
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 13, color: HavColors.sage),
-                const SizedBox(width: 4),
-                Text(label, style: theme.textTheme.labelSmall),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: const TextStyle(
-                fontFamily: 'Plus Jakarta Sans',
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: HavColors.ink,
-              ),
-            ),
-          ],
         ),
       ),
     );

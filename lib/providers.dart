@@ -1,6 +1,8 @@
+export 'data/repository.dart' show MatchResult;
 export 'domain/models/app_update.dart';
 export 'domain/models/garmin_sync.dart';
 export 'domain/models/intervals_sync.dart';
+export 'providers/recap_share.dart';
 export 'providers/account_provider.dart';
 export 'providers/app_update_provider.dart';
 export 'providers/core_providers.dart';

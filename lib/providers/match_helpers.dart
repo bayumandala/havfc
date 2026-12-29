@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
+import 'core_providers.dart';
 import '../data/local/match_store.dart';
 import '../data/repository.dart';
 import '../domain/models/match_metrics.dart';
@@ -91,4 +92,30 @@ final pitchDisplayProvider = Provider.autoDispose
 final replayTelemetryProvider = Provider.autoDispose
     .family<ReplayTelemetry, TrackCache>((ref, cache) {
       return ReplayTelemetry(cache.points);
+    });
+
+final thumbnailProvider = FutureProvider.autoDispose.family<TrackCache?, Match>(
+  (ref, match) async {
+    if (match.venueId == null) return null;
+    return loadCache(ref.watch(repositoryProvider), match.id);
+  },
+);
+
+/// Keep projection and KDE work independent of paint mode and editor rebuilds.
+final periodPitchProvider = Provider.autoDispose
+    .family<
+      PitchDisplayData?,
+      ({TrackCache cache, Venue venue, Match match, PitchPeriod period})
+    >((ref, input) {
+      if (input.cache.points.isEmpty) return null;
+      final pitch = ref.watch(
+        pitchDisplayProvider((cache: input.cache, venue: input.venue)),
+      );
+      if (pitch == null) return null;
+      final split = splitForMatch(input.match, input.cache.points.last.t);
+      if (input.period == PitchPeriod.all &&
+          split.firstHalfEndSec == split.secondHalfStartSec) {
+        return pitch;
+      }
+      return pitch.during(split, input.period);
     });

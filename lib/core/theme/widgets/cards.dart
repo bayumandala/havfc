@@ -18,37 +18,19 @@ class HavCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(20);
-    return DecoratedBox(
-      decoration: BoxDecoration(
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: HavColors.ink.withValues(alpha: 0.07),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-          BoxShadow(
-            color: HavColors.ink.withValues(alpha: 0.03),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [HavColors.surface, Color(0xFFFCFBF6)],
-            ),
-            borderRadius: radius,
-            border: Border.all(color: HavColors.border),
-          ),
-          child: Padding(padding: padding, child: child),
+        side: BorderSide(
+          color: scheme.brightness == Brightness.dark
+              ? scheme.outlineVariant
+              : HavColors.border,
         ),
       ),
+      child: Padding(padding: padding, child: child),
     );
   }
 }

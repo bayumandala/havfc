@@ -7,6 +7,7 @@ import '../../core/constants/palette.dart';
 import '../../core/theme/widgets.dart';
 import '../../domain/models/account_state.dart';
 import '../../providers.dart';
+import 'journal.dart';
 import '../app_update/app_update_widgets.dart';
 import '../garmin_sync/garmin_activities_screen.dart';
 import '../intervals_sync/intervals_activities_screen.dart';
@@ -112,7 +113,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final accountState = ref.watch(accountProvider);
     final syncState = ref.watch(syncControllerProvider);
     final matches = ref.watch(matchesProvider).value ?? const [];
-    final venueCount = ref.watch(venuesProvider).value?.length ?? 0;
+    final peak = matches.fold<double>(
+      0,
+      (v, m) => m.topSpeedKmh > v ? m.topSpeedKmh : v,
+    );
     final totalDistKm =
         matches.fold<double>(0, (a, m) => a + m.totalDistanceM) / 1000;
     final account = accountState.value;
@@ -120,7 +124,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final displayName = account?.displayName ?? 'Pemain Havfc';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile & Sync')),
+      appBar: AppBar(title: const Text('Profil')),
       body: SafeArea(
         child: HavPageBody(
           child: ListView(
@@ -146,9 +150,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 width: 2,
                               ),
                             ),
-                            child: Image.asset(
-                              'assets/images/logo_mark.png',
-                              height: 34,
+                            child: CircleAvatar(
+                              backgroundColor: HavColors.background,
+                              foregroundImage: account?.avatarUrl == null
+                                  ? null
+                                  : NetworkImage(account!.avatarUrl!),
+                              child: Image.asset(
+                                'assets/images/logo_mark.png',
+                                height: 34,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -157,7 +167,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  displayName,
+                                  [
+                                    displayName,
+                                    if (matches.isNotEmpty &&
+                                        matches.first.position.isNotEmpty)
+                                      matches.first.position,
+                                  ].join(' · '),
                                   style: const TextStyle(
                                     fontFamily: 'Plus Jakarta Sans',
                                     fontSize: 20,
@@ -172,7 +187,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 Text(
                                   isSignedIn
                                       ? (account?.email ?? 'Terhubung ke cloud')
-                                      : 'Mode offline-first lokal',
+                                      : 'Tersimpan di perangkat',
                                   style: TextStyle(
                                     fontFamily: 'Inter',
                                     fontSize: 12,
@@ -201,10 +216,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       HavHeroStatRow(
                         stats: [
                           HavHeroStat(
-                            label: 'Match',
+                            label: 'Laga',
                             value: '${matches.length}',
                           ),
-                          HavHeroStat(label: 'Venue', value: '$venueCount'),
+                          HavHeroStat(
+                            label: 'Top Speed',
+                            value: '${peak.toStringAsFixed(1)} km/h',
+                          ),
                           HavHeroStat(
                             label: 'Total Jarak',
                             value: '${totalDistKm.toStringAsFixed(1)} km',
@@ -216,6 +234,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              if (matches.isNotEmpty)
+                PlayerJournal(
+                  key: ValueKey(matches.first.userId),
+                  matches: matches,
+                ),
+              SwitchListTile.adaptive(
+                title: const Text('Mode charcoal'),
+                secondary: const Icon(Icons.dark_mode_outlined),
+                value: ref.watch(journalProvider).dark,
+                onChanged: ref.read(journalProvider.notifier).setDark,
+              ),
               const StaggerItem(index: 1, child: SectionHeader('Akun')),
               StaggerItem(
                 index: 2,
@@ -495,7 +524,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               style: theme.textTheme.titleSmall,
                             ),
                             Text(
-                              'SQLite lokal siap dipakai offline',
+                              'Data dapat diakses saat offline.',
                               style: theme.textTheme.labelSmall?.copyWith(
                                 fontFeatures: const [
                                   ui.FontFeature.tabularFigures(),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/palette.dart';
 import '../../core/theme/widgets.dart';
+import '../../core/utils/format.dart';
 import '../../data/local/database.dart';
 import '../../providers.dart';
 import '../import_match/import_match_screen.dart';
@@ -35,6 +36,11 @@ class MatchesScreen extends ConsumerStatefulWidget {
 }
 
 class _MatchesScreenState extends ConsumerState<MatchesScreen> {
+  String _query = '';
+  String? _result;
+  String? _venueId;
+  String _sort = 'Terbaru';
+  bool _compact = false;
   _Period _period = _Period.month;
   // Cursor period anchor: year+month currently shown for month/year scopes.
   // Never moves past the current month/year (enforced by canNext).
@@ -112,14 +118,14 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Matches'),
+        title: const Text('Laga'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: HavActionPill(
               icon: Icons.add_rounded,
-              label: 'Import .FIT',
-              tooltip: 'Import match',
+              label: 'Impor',
+              tooltip: 'Impor pertandingan',
               onTap: () => _openImport(context),
             ),
           ),
@@ -127,16 +133,37 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
       ),
       body: HavPageBody(
         child: matchesAsync.when(
-          loading: () => const Center(
-            child: CircularProgressIndicator(color: HavColors.ink),
-          ),
+          loading: () => const HavSkeleton(),
           error: (e, _) => HavErrorState(
             title: 'Gagal memuat daftar match.',
-            detail: '$e',
+            detail: 'Muat ulang untuk mencoba lagi.',
             onRetry: () => ref.invalidate(matchesProvider),
           ),
           data: (matches) {
             final venueById = {for (final v in venues) v.id: v};
+            final scored = matches.where((m) => m.hasScore).toList();
+            final visible = matches.where((m) {
+              final venue = venueById[m.venueId]?.name ?? '';
+              return (_result == null || m.result == _result) &&
+                  (_venueId == null ||
+                      !venueById.containsKey(_venueId) ||
+                      m.venueId == _venueId) &&
+                  '${m.title} $venue'.toLowerCase().contains(_query);
+            }).toList();
+            if (_sort != 'Terbaru') {
+              visible.sort(
+                (a, b) => switch (_sort) {
+                  'Jarak' => b.totalDistanceM.compareTo(a.totalDistanceM),
+                  'Top Speed' => b.topSpeedKmh.compareTo(a.topSpeedKmh),
+                  'Sprint' => b.sprintCount.compareTo(a.sprintCount),
+                  _ => b.workRateMpm.compareTo(a.workRateMpm),
+                },
+              );
+            }
+            final counts = <String, int>{};
+            for (final m in visible) {
+              counts.update(_monthLabel(m), (n) => n + 1, ifAbsent: () => 1);
+            }
             final scoped = matches.where(_inPeriod).toList();
 
             // All-time team results for the hero. Deliberately physical-free:
@@ -149,24 +176,16 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
               allGoalsAgainst += m.scoreAgainst;
               if (m.scoreFor > m.scoreAgainst) allWins++;
             }
-            final winRate = matches.isEmpty
+            final winRate = scored.isEmpty
                 ? 0
-                : (allWins * 100 / matches.length).round();
+                : (allWins * 100 / scored.length).round();
             // matches are playedAt desc; reverse the newest-5 slice so the
             // latest match reads last (rightmost).
-            final form = matches
-                .take(5)
-                .toList()
-                .reversed
-                .map(
-                  (m) => m.scoreFor > m.scoreAgainst
-                      ? 'M'
-                      : m.scoreFor < m.scoreAgainst
-                      ? 'K'
-                      : 'S',
-                )
-                .join(' ');
-
+            final form = scored.take(5).toList().reversed;
+            final draws = scored
+                .where((m) => m.scoreFor == m.scoreAgainst)
+                .length;
+            final losses = scored.length - allWins - draws;
             return RefreshIndicator(
               color: HavColors.ink,
               onRefresh: () async => ref.invalidate(matchesProvider),
@@ -195,7 +214,7 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
                               ),
                               HavHeroPill(
                                 icon: Icons.sports_soccer_rounded,
-                                label: '${matches.length} Match',
+                                label: '${matches.length} laga',
                               ),
                             ],
                           ),
@@ -203,7 +222,7 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
                           Text(
                             matches.isEmpty
                                 ? 'Semua sesi sepak bola yang kamu impor akan tercatat rapi di sini.'
-                                : 'Rekap hasil dan statistik seluruh pertandingan yang tercatat.',
+                                : '${scored.length} laga dengan skor · M menang, S seri, K kalah',
                             style: TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 13,
@@ -220,20 +239,75 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
                               stats: [
                                 HavHeroStat(
                                   label: 'Win Rate',
-                                  value: '$winRate%',
+                                  value: scored.isEmpty ? '—' : '$winRate%',
                                 ),
                                 HavHeroStat(
                                   label: 'Gol-Bobol',
                                   value: '$allGoalsFor : $allGoalsAgainst',
                                 ),
                                 HavHeroStat(
-                                  label: matches.length >= 5
-                                      ? 'Form 5 Terakhir'
-                                      : 'Form Terakhir',
-                                  value: form,
+                                  label: 'Hasil M / S / K',
+                                  value: '$allWins / $draws / $losses',
                                 ),
                               ],
                             ),
+                            if (scored.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: Row(
+                                  children: [
+                                    for (final (count, color) in [
+                                      (allWins, HavColors.sage),
+                                      (draws, HavColors.heatMid),
+                                      (losses, HavColors.heatHigh),
+                                    ])
+                                      if (count > 0)
+                                        Expanded(
+                                          flex: count,
+                                          child: Container(
+                                            height: 6,
+                                            color: color,
+                                          ),
+                                        ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    'Terakhir',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: HavColors.background),
+                                  ),
+                                  for (final game in form)
+                                    Semantics(
+                                      label: game.result,
+                                      excludeSemantics: true,
+                                      child: CircleAvatar(
+                                        radius: 14,
+                                        backgroundColor: switch (game.result) {
+                                          'Menang' => HavColors.sage,
+                                          'Seri' => HavColors.heatMid,
+                                          _ => HavColors.heatHigh,
+                                        },
+                                        child: Text(
+                                          game.result[0],
+                                          style: const TextStyle(
+                                            color: HavColors.ink,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
                           ],
                         ],
                       ),
@@ -264,35 +338,127 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
                         child: EmptyState(
                           icon: Icons.sports_soccer_rounded,
                           title: 'Belum ada pertandingan',
-                          message: 'Tekan tombol Import .FIT di kanan atas untuk menambahkan pertandingan pertamamu.',
+                          message: 'Tekan tombol Impor di kanan atas untuk menambahkan pertandingan pertamamu.',
                         ),
                       ),
                     )
                   else ...[
-                    StaggerItem(
-                      index: 2,
-                      child: SectionHeader(
-                        'Daftar Pertandingan',
-                        trailing: HavCountPill('${matches.length} laga'),
-                      ),
+                    SectionHeader(
+                      'Daftar Pertandingan',
+                      trailing: HavCountPill('${visible.length} laga'),
                     ),
-                    for (var i = 0; i < matches.length; i++) ...[
-                      StaggerItem(
-                        index: 3 + i,
-                        child: MatchTile(
-                          match: matches[i],
-                          venueName: matches[i].venueId == null
-                              ? null
-                              : venueById[matches[i].venueId]?.name,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  MatchDetailScreen(matchId: matches[i].id),
+                    TextField(
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Cari laga atau lapangan',
+                      ),
+                      onChanged: (value) =>
+                          setState(() => _query = value.trim().toLowerCase()),
+                    ),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        PopupMenuButton<String>(
+                          tooltip: 'Hasil',
+                          onSelected: (v) => setState(
+                            () => _result = v == 'Semua hasil' ? null : v,
+                          ),
+                          itemBuilder: (_) => [
+                            for (final v in [
+                              'Semua hasil',
+                              'Menang',
+                              'Seri',
+                              'Kalah',
+                              'Tanpa skor',
+                            ])
+                              PopupMenuItem(value: v, child: Text(v)),
+                          ],
+                          child: Chip(
+                            label: Text(_result ?? 'Hasil'),
+                            avatar: const Icon(Icons.filter_list),
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'Lapangan',
+                          onSelected: (v) =>
+                              setState(() => _venueId = v.isEmpty ? null : v),
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: '',
+                              child: Text('Semua lapangan'),
                             ),
+                            for (final v in venues)
+                              PopupMenuItem(value: v.id, child: Text(v.name)),
+                          ],
+                          child: Chip(
+                            label: Text(
+                              venueById[_venueId]?.name ?? 'Lapangan',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            avatar: const Icon(Icons.stadium_outlined),
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'Urutkan',
+                          onSelected: (v) => setState(() => _sort = v),
+                          itemBuilder: (_) => [
+                            for (final v in [
+                              'Terbaru',
+                              'Jarak',
+                              'Sprint',
+                              'Top Speed',
+                              'Work Rate',
+                            ])
+                              PopupMenuItem(value: v, child: Text(v)),
+                          ],
+                          child: Chip(
+                            label: Text(_sort),
+                            avatar: const Icon(Icons.sort),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: _compact
+                              ? 'Tampilan lengkap'
+                              : 'Tampilan ringkas',
+                          onPressed: () => setState(() => _compact = !_compact),
+                          icon: Icon(
+                            _compact
+                                ? Icons.view_agenda_outlined
+                                : Icons.view_list_outlined,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (visible.isEmpty)
+                      const HavNoticeBanner(
+                        message: 'Tidak ada laga yang cocok. Coba ubah pencarian atau filter.',
+                      ),
+                    if (visible.length >= 2) _Comparison(matches: visible),
+                    for (var i = 0; i < visible.length; i++) ...[
+                      if (_sort == 'Terbaru' &&
+                          (i == 0 ||
+                              _monthLabel(visible[i]) !=
+                                  _monthLabel(visible[i - 1])))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(
+                            '${_monthLabel(visible[i])} · ${counts[_monthLabel(visible[i])]} laga',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                      MatchTile(
+                        match: visible[i],
+                        compact: _compact,
+                        venueName: venueById[visible[i].venueId]?.name,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                MatchDetailScreen(matchId: visible[i].id),
                           ),
                         ),
                       ),
-                      if (i != matches.length - 1) const SizedBox(height: 12),
+                      const SizedBox(height: 12),
                     ],
                   ],
                 ],
@@ -338,6 +504,7 @@ class _SummaryPanel extends StatelessWidget {
     var goalsFor = 0;
     var goalsAgainst = 0;
     for (final m in scoped) {
+      if (!m.hasScore) continue;
       goalsFor += m.scoreFor;
       goalsAgainst += m.scoreAgainst;
       if (m.scoreFor > m.scoreAgainst) {
@@ -395,7 +562,6 @@ class _SummaryPanel extends StatelessWidget {
                     fontFamily: 'Plus Jakarta Sans',
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: HavColors.ink,
                     height: 1.05,
                   ),
                 ),
@@ -462,7 +628,9 @@ class _SummaryPanel extends StatelessWidget {
                   // Whistle: no Material whistle icon, painter fallback below.
                   icon: null,
                   backgroundColor: HavColors.sage.withValues(alpha: 0.2),
-                  foregroundColor: HavColors.positiveInk,
+                  foregroundColor: theme.brightness == Brightness.dark
+                      ? HavColors.sage
+                      : HavColors.positiveInk,
                 ),
               ),
               const SizedBox(width: 12),
@@ -472,7 +640,9 @@ class _SummaryPanel extends StatelessWidget {
                   value: goalsFor,
                   icon: Icons.sports_soccer_rounded,
                   backgroundColor: HavColors.sage.withValues(alpha: 0.2),
-                  foregroundColor: HavColors.positiveInk,
+                  foregroundColor: theme.brightness == Brightness.dark
+                      ? HavColors.sage
+                      : HavColors.positiveInk,
                 ),
               ),
               const SizedBox(width: 12),
@@ -482,7 +652,9 @@ class _SummaryPanel extends StatelessWidget {
                   value: goalsAgainst,
                   icon: Icons.shield_outlined,
                   backgroundColor: HavColors.sage.withValues(alpha: 0.2),
-                  foregroundColor: HavColors.positiveInk,
+                  foregroundColor: theme.brightness == Brightness.dark
+                      ? HavColors.sage
+                      : HavColors.positiveInk,
                 ),
               ),
             ],
@@ -525,7 +697,9 @@ class _PagerButton extends StatelessWidget {
               child: Icon(
                 icon,
                 size: 22,
-                color: enabled ? HavColors.positiveInk : HavColors.inkSecondary,
+                color: enabled
+                    ? Theme.of(context).colorScheme.onSurface
+                    : Theme.of(context).disabledColor,
               ),
             ),
           ),
@@ -742,7 +916,9 @@ class _PeriodTab extends StatelessWidget {
               fontFamily: 'Inter',
               fontSize: 14,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? HavColors.ink : HavColors.inkSecondary,
+              color: selected
+                  ? Theme.of(context).colorScheme.onSurface
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
               height: 1,
             ),
             child: Text(label),
@@ -751,4 +927,100 @@ class _PeriodTab extends StatelessWidget {
       ),
     );
   }
+}
+
+String _monthLabel(Match m) {
+  final date = m.playedAt.toLocal();
+  return '${_shortMonths[date.month - 1]} ${date.year}';
+}
+
+class _Comparison extends StatelessWidget {
+  const _Comparison({required this.matches});
+  final List<Match> matches;
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    icon: const Icon(Icons.compare_arrows),
+    label: const Text('Bandingkan dua laga'),
+    onPressed: () {
+      var first = matches.first, second = matches[1];
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (context) => StatefulBuilder(
+          builder: (context, update) {
+            Widget picker(
+              Match selected,
+              Match other,
+              ValueChanged<Match> change,
+            ) => DropdownButton<Match>(
+              value: selected,
+              isExpanded: true,
+              items: [
+                for (final m in matches)
+                  if (m.id != other.id)
+                    DropdownMenuItem(
+                      value: m,
+                      child: Text(
+                        '${fmtDate(m.playedAt)} · ${m.title}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+              ],
+              onChanged: (m) {
+                if (m != null) update(() => change(m));
+              },
+            );
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    picker(first, second, (m) => first = m),
+                    picker(second, first, (m) => second = m),
+                    for (final (label, a, b) in [
+                      (
+                        'Jarak',
+                        fmtKm(first.totalDistanceM),
+                        fmtKm(second.totalDistanceM),
+                      ),
+                      (
+                        'Top Speed',
+                        fmtSpeedKmh(first.topSpeedKmh),
+                        fmtSpeedKmh(second.topSpeedKmh),
+                      ),
+                      (
+                        'Sprint',
+                        '${first.sprintCount}',
+                        '${second.sprintCount}',
+                      ),
+                      (
+                        'Work Rate',
+                        fmtMpm(first.workRateMpm),
+                        fmtMpm(second.workRateMpm),
+                      ),
+                      ('HR', '${first.avgHr ?? '—'}', '${second.avgHr ?? '—'}'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Row(
+                          children: [
+                            Expanded(child: Text(a)),
+                            Expanded(
+                              child: Text(label, textAlign: TextAlign.center),
+                            ),
+                            Expanded(child: Text(b, textAlign: TextAlign.end)),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
 }

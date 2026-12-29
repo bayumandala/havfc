@@ -9,13 +9,68 @@ import '../../core/theme/widgets.dart';
 import '../../core/utils/format.dart';
 import '../../data/local/database.dart';
 
-class HomeTrendChartCard extends StatelessWidget {
+enum _Metric {
+  rate('Work Rate', 'm/min'),
+  distance('Jarak', 'km'),
+  sprint('Sprint', '×'),
+  speed('Top Speed', 'km/h'),
+  pulse('HR', 'bpm');
+
+  const _Metric(this.label, this.unit);
+  final String label, unit;
+  double value(Match m) => switch (this) {
+    rate => m.workRateMpm,
+    distance => m.totalDistanceM / 1000,
+    sprint => m.sprintCount.toDouble(),
+    speed => m.topSpeedKmh,
+    pulse => m.avgHr!.toDouble(),
+  };
+}
+
+class HomeTrendChartCard extends StatefulWidget {
   final List<Match> trend;
 
   const HomeTrendChartCard({super.key, required this.trend});
 
   @override
+  State<HomeTrendChartCard> createState() => _TrendState();
+}
+
+class _TrendState extends State<HomeTrendChartCard> {
+  _Metric metric = _Metric.rate;
+  @override
   Widget build(BuildContext context) {
+    final trend = widget.trend
+        .where((m) => metric != _Metric.pulse || m.avgHr != null)
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final option in _Metric.values)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(option.label),
+                    selected: metric == option,
+                    selectedColor: HavColors.sage.withValues(alpha: 0.22),
+                    onSelected: (_) => setState(() => metric = option),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        _chart(context, trend),
+      ],
+    );
+  }
+
+  Widget _chart(BuildContext context, List<Match> trend) {
     if (trend.length < 2) {
       return HavCard(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 26),
@@ -42,7 +97,7 @@ class HomeTrendChartCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Import minimal 2 pertandingan untuk membandingkan intensitas work rate.',
+              'Perlu dua laga dengan data metrik ini dalam delapan laga terakhir.',
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),
@@ -51,24 +106,24 @@ class HomeTrendChartCard extends StatelessWidget {
       );
     }
 
-    final values = [for (final m in trend) m.workRateMpm];
+    final values = [for (final m in trend) metric.value(m)];
     final minVal = values.reduce(math.min);
     final maxVal = values.reduce(math.max);
     final avgVal = values.reduce((a, b) => a + b) / values.length;
     final delta = values.last - values[values.length - 2];
 
-    // Add comfortable breathing room so real match variance (75–125 m/min) is legible.
-    var minY = ((minVal - 12) / 10).floor() * 10.0;
-    if (minY < 0) minY = 0;
-    var maxY = ((maxVal + 12) / 10).ceil() * 10.0;
-    if (maxY - minY < 20) maxY = minY + 20;
-    final yInterval = ((maxY - minY) / 3 / 10).ceil() * 10.0;
+    final padding = math.max(0.5, (maxVal - minVal) * 0.18);
+    final minY = math.max(0.0, minVal - padding);
+    final maxY = maxVal + padding;
+    final yInterval = (maxY - minY) / 3;
 
     final isPositive = delta >= 0;
-    final deltaColor = isPositive ? HavColors.positiveInk : HavColors.heatPeak;
-    final deltaBg = isPositive
+    final deltaColor = Theme.of(context).colorScheme.onSurface;
+    final deltaBg = metric == _Metric.pulse || delta == 0
+        ? HavColors.inkSecondary.withValues(alpha: 0.12)
+        : isPositive
         ? HavColors.sage.withValues(alpha: 0.20)
-        : HavColors.heatPeak.withValues(alpha: 0.12);
+        : HavColors.inkSecondary.withValues(alpha: 0.12);
     final deltaText = '${isPositive ? '+' : ''}${delta.toStringAsFixed(1)}';
 
     final step = trend.length <= 4 ? 1 : (trend.length - 1) / 3;
@@ -92,7 +147,7 @@ class HomeTrendChartCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Rata-rata ${trend.length} laga terakhir',
+                        'Rerata ${trend.length} laga dengan data',
                         style: Theme.of(context).textTheme.labelSmall,
                       ),
                       const SizedBox(height: 2),
@@ -109,14 +164,13 @@ class HomeTrendChartCard extends StatelessWidget {
                                 fontFamily: 'Plus Jakarta Sans',
                                 fontSize: 20,
                                 fontWeight: FontWeight.w700,
-                                color: HavColors.ink,
                                 letterSpacing: -0.3,
                                 fontFeatures: [ui.FontFeature.tabularFigures()],
                               ),
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              'm/min',
+                              metric.unit,
                               style: Theme.of(context).textTheme.labelSmall,
                             ),
                             const SizedBox(width: 10),
@@ -148,7 +202,9 @@ class HomeTrendChartCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        isPositive
+                        delta == 0
+                            ? Icons.horizontal_rule
+                            : isPositive
                             ? Icons.arrow_upward_rounded
                             : Icons.arrow_downward_rounded,
                         size: 12,
@@ -170,13 +226,19 @@ class HomeTrendChartCard extends StatelessWidget {
                 ),
               ],
             ),
+            Text(
+              'Selisih dua laga terakhir dengan data (${metric.unit})',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
             const SizedBox(height: 16),
             SizedBox(
               height: 176,
               child: Padding(
                 padding: const EdgeInsets.only(right: 10, top: 6),
                 child: LineChart(
-                  duration: const Duration(milliseconds: 900),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 500),
                   curve: Curves.easeOutCubic,
                   LineChartData(
                     minY: minY,
@@ -215,7 +277,7 @@ class HomeTrendChartCard extends StatelessWidget {
                             if (i < 0 || i >= trend.length) return null;
                             final m = trend[i];
                             return LineTooltipItem(
-                              '${fmtShortDate(m.playedAt)}\n${fmtMpm(m.workRateMpm)}',
+                              '${fmtShortDate(m.playedAt)}\n${m.title}\n${metric.value(m).toStringAsFixed(1)} ${metric.unit}',
                               const TextStyle(
                                 fontFamily: 'Inter',
                                 color: HavColors.background,
@@ -246,7 +308,7 @@ class HomeTrendChartCard extends StatelessWidget {
                               return const SizedBox.shrink();
                             }
                             return Text(
-                              value.toStringAsFixed(0),
+                              value.toStringAsFixed(yInterval < 1 ? 1 : 0),
                               style: Theme.of(context).textTheme.labelSmall
                                   ?.copyWith(
                                     fontFeatures: const [
@@ -284,7 +346,7 @@ class HomeTrendChartCard extends StatelessWidget {
                       LineChartBarData(
                         spots: [
                           for (var i = 0; i < trend.length; i++)
-                            FlSpot(i.toDouble(), trend[i].workRateMpm),
+                            FlSpot(i.toDouble(), values[i]),
                         ],
                         isCurved: true,
                         curveSmoothness: 0.28,

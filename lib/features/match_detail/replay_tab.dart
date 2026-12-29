@@ -9,6 +9,8 @@ import '../../core/constants/palette.dart';
 import '../../core/theme/widgets.dart';
 import '../../core/utils/format.dart';
 import '../../data/local/match_store.dart';
+import '../../data/local/database.dart';
+import '../../domain/models/match_metrics.dart';
 import '../../domain/models/attack_direction.dart';
 import '../../domain/services/track_interpolation.dart';
 import '../../providers.dart';
@@ -16,6 +18,7 @@ import 'attack_direction_badge.dart';
 import 'pitch_painters.dart';
 
 class MatchReplayTab extends ConsumerWidget {
+  final Match? match;
   final TrackCache? cache;
   final bool cacheLoaded;
   final bool hasVenue;
@@ -24,6 +27,7 @@ class MatchReplayTab extends ConsumerWidget {
 
   const MatchReplayTab({
     super.key,
+    this.match,
     required this.cache,
     required this.cacheLoaded,
     required this.hasVenue,
@@ -54,7 +58,21 @@ class MatchReplayTab extends ConsumerWidget {
         message: 'Kalibrasi 4 sudut lapangan pada tab Heatmap atau Venues agar pergerakan dapat diproyeksikan ke kanvas 2D.',
       );
     }
+    final threshold = match == null
+        ? 25.2
+        : ref.watch(settingsProvider).sprintThresholdKmh;
+    final markers = <double>[];
+    var sprint = false;
+    for (final p in c.points) {
+      if (!sprint && p.speedKmh >= threshold) markers.add(p.t);
+      sprint = p.speedKmh >= threshold;
+    }
     return _ReplayView(
+      markers: markers,
+      split: match == null
+          ? SplitConfig.noGap(c.points.last.t)
+          : splitForMatch(match!, c.points.last.t),
+      threshold: threshold,
       key: ObjectKey(c),
       points: pitched,
       telemetry: ref.watch(replayTelemetryProvider(c)),
@@ -67,12 +85,22 @@ class MatchReplayTab extends ConsumerWidget {
 class _ReplayView extends StatefulWidget {
   final List<DisplayTrackPoint> points;
   final ReplayTelemetry telemetry;
+  final SplitConfig split;
+  final double threshold;
+  final List<double> markers;
+  final double? start;
+  final bool fullscreen;
   final AttackDirection direction;
   final double aspectRatio;
 
   const _ReplayView({
     super.key,
     required this.points,
+    required this.split,
+    required this.threshold,
+    required this.markers,
+    this.start,
+    this.fullscreen = false,
     required this.telemetry,
     required this.direction,
     required this.aspectRatio,
@@ -98,7 +126,7 @@ class _ReplayViewState extends State<_ReplayView> {
   @override
   void initState() {
     super.initState();
-    _t = _minT;
+    _t = widget.start ?? _minT;
   }
 
   @override
@@ -157,50 +185,123 @@ class _ReplayViewState extends State<_ReplayView> {
         Offset(widget.points[i].x!, widget.points[i].y!),
     ];
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      children: [
-        StaggerItem(
-          index: 0,
-          child: RepaintBoundary(
-            child: HavCard(
-              padding: const EdgeInsets.all(8),
-              child: AspectRatio(
-                aspectRatio: widget.aspectRatio,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Stack(
-                    children: [
-                      CustomPaint(
-                        painter: PitchReplayPainter(
-                          player: Offset(current.x!, current.y!),
-                          trail: trail,
-                          isEstimated: current.isEstimated,
-                        ),
-                        child: const SizedBox.expand(),
-                      ),
-                      if (current.isEstimated)
-                        const Positioned(
-                          left: 12,
-                          bottom: 12,
-                          child: HavCountPill('Posisi estimasi'),
-                        ),
-                      Positioned(
-                        top: 12,
-                        right: 12,
-                        child: AttackDirectionBadge(
-                          direction: widget.direction,
-                          prefix: 'Serang ke',
-                        ),
-                      ),
-                    ],
+    final second = _t >= widget.split.secondHalfStartSec;
+    final pause = !second && _t > widget.split.firstHalfEndSec;
+    final right = widget.direction == AttackDirection.right;
+    final field = StaggerItem(
+      index: 0,
+      child: RepaintBoundary(
+        child: HavCard(
+          padding: const EdgeInsets.all(8),
+          child: AspectRatio(
+            aspectRatio: widget.aspectRatio,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Stack(
+                children: [
+                  CustomPaint(
+                    painter: PitchReplayPainter(
+                      player: Offset(current.x!, current.y!),
+                      trail: trail,
+                      isEstimated: current.isEstimated,
+                    ),
+                    child: const SizedBox.expand(),
                   ),
-                ),
+                  if (current.isEstimated)
+                    const Positioned(
+                      left: 12,
+                      bottom: 12,
+                      child: HavCountPill('Posisi estimasi'),
+                    ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: AttackDirectionBadge(
+                      direction: second == right
+                          ? AttackDirection.left
+                          : AttackDirection.right,
+                      prefix: 'Serang ke',
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-        const SizedBox(height: 12),
+      ),
+    );
+    final wide =
+        widget.fullscreen &&
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final controls = ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        if (!wide) field,
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            IconButton(
+              tooltip: 'Mundur 10 detik',
+              icon: const Icon(Icons.replay_10),
+              onPressed: () => setState(() => _t = math.max(_minT, _t - 10)),
+            ),
+            Text(
+              pause
+                  ? 'Jeda'
+                  : second
+                  ? 'Babak 2'
+                  : 'Babak 1',
+            ),
+            IconButton(
+              tooltip: 'Maju 10 detik',
+              icon: const Icon(Icons.forward_10),
+              onPressed: () => setState(() => _t = math.min(_maxT, _t + 10)),
+            ),
+            if (!pause &&
+                observed != null &&
+                observed.speedKmh >= widget.threshold)
+              const HavCountPill('Sprint'),
+            if (!widget.fullscreen)
+              IconButton(
+                tooltip: 'Layar penuh',
+                icon: const Icon(Icons.fullscreen),
+                onPressed: () {
+                  if (_playing) _togglePlay();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => Scaffold(
+                        body: SafeArea(
+                          child: Column(
+                            children: [
+                              const Align(
+                                alignment: Alignment.centerLeft,
+                                child: BackButton(),
+                              ),
+                              Expanded(
+                                child: _ReplayView(
+                                  points: widget.points,
+                                  telemetry: widget.telemetry,
+                                  direction: widget.direction,
+                                  aspectRatio: widget.aspectRatio,
+                                  split: widget.split,
+                                  threshold: widget.threshold,
+                                  markers: widget.markers,
+                                  start: _t,
+                                  fullscreen: true,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
         StaggerItem(
           index: 1,
           child: HavStripCard(
@@ -238,12 +339,65 @@ class _ReplayViewState extends State<_ReplayView> {
               ),
               child: Column(
                 children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(fmtDuration(_t - _minT)),
+                      Text(fmtDuration(_maxT - _minT)),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        double x(double t) =>
+                            ((t - _minT) / (_maxT - _minT)).clamp(0.0, 1.0) *
+                            constraints.maxWidth;
+                        final start = x(widget.split.firstHalfEndSec);
+                        final end = x(widget.split.secondHalfStartSec);
+                        return SizedBox(
+                          height: 10,
+                          child: Stack(
+                            children: [
+                              Positioned(
+                                left: start,
+                                width: math.max(2, end - start),
+                                top: 0,
+                                bottom: 0,
+                                child: const ColoredBox(color: HavColors.sage),
+                              ),
+                              for (final time in widget.markers)
+                                if (time >= _minT &&
+                                    time <= _maxT &&
+                                    (time <= widget.split.firstHalfEndSec ||
+                                        time >=
+                                            widget.split.secondHalfStartSec))
+                                  Positioned(
+                                    left: x(time),
+                                    width: 2,
+                                    top: 2,
+                                    bottom: 0,
+                                    child: const ColoredBox(
+                                      color: HavColors.heatHigh,
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                   SizedBox(
                     height: kMinInteractiveDimension,
                     child: Slider(
+                      semanticFormatterCallback: (value) =>
+                          fmtDuration(value - _minT),
                       value: _t.clamp(_minT, _maxT),
                       min: _minT,
                       max: _maxT,
+                      onChangeStart: (_) {
+                        if (_playing) _togglePlay();
+                      },
                       onChanged: (v) => setState(() => _t = v),
                     ),
                   ),
@@ -252,6 +406,7 @@ class _ReplayViewState extends State<_ReplayView> {
                       BouncyTap(
                         pressedScale: 0.92,
                         child: IconButton.filled(
+                          tooltip: _playing ? 'Jeda' : 'Putar',
                           onPressed: _togglePlay,
                           style: IconButton.styleFrom(
                             backgroundColor: HavColors.ink,
@@ -321,6 +476,14 @@ class _ReplayViewState extends State<_ReplayView> {
             ),
           ),
         ),
+      ],
+    );
+
+    if (!wide) return controls;
+    return Row(
+      children: [
+        Expanded(flex: 3, child: Center(child: field)),
+        Expanded(flex: 2, child: controls),
       ],
     );
   }

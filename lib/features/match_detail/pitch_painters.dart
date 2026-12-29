@@ -11,7 +11,8 @@ const defaultPitchAspectRatio = 105 / 68;
 
 enum PitchDisplayMode {
   heatmap('Heatmap'),
-  positions('Titik posisi');
+  route('Jejak GPS'),
+  positions('Posisi');
 
   const PitchDisplayMode(this.label);
   final String label;
@@ -22,6 +23,7 @@ enum PitchDisplayMode {
       cols: data.kdeCols,
       rows: data.kdeRows,
     ),
+    route => PitchRoutePainter(data.points),
     positions => PitchPositionsPainter(points: data.insidePoints),
   };
 }
@@ -51,6 +53,37 @@ class PitchModeSelector extends StatelessWidget {
         ? null
         : (selection) => onChanged!(selection.single),
   );
+}
+
+class PitchRoutePainter extends CustomPainter {
+  final List<PitchDisplayPoint> points;
+  const PitchRoutePainter(this.points);
+  @override
+  void paint(Canvas canvas, Size size) {
+    drawPitchBase(canvas, size);
+    drawPitchLines(canvas, size);
+    final pen = Paint()
+      ..color = HavColors.ink.withValues(alpha: 0.35)
+      ..strokeWidth = 1.3;
+    Offset? previous;
+    double? time;
+    for (final point in points) {
+      if (point.location != PitchLocation.inside) {
+        previous = null;
+        continue;
+      }
+      final next = Offset(point.x! * size.width, point.y! * size.height);
+      if (previous != null && time != null && point.point.t - time <= 5) {
+        canvas.drawLine(previous, next, pen);
+      }
+      previous = next;
+      time = point.point.t;
+    }
+  }
+
+  @override
+  bool shouldRepaint(PitchRoutePainter oldDelegate) =>
+      oldDelegate.points != points;
 }
 
 class PitchPositionsPainter extends CustomPainter {
@@ -90,6 +123,14 @@ class PitchPositionsPainter extends CustomPainter {
 
 void drawPitchBase(Canvas canvas, Size size) {
   canvas.drawRect(Offset.zero & size, Paint()..color = HavColors.sage);
+  final stripe = Paint()
+    ..color = HavColors.positiveInk.withValues(alpha: 0.055);
+  for (var i = 0; i < 10; i += 2) {
+    canvas.drawRect(
+      Rect.fromLTWH(i * size.width / 10, 0, size.width / 10, size.height),
+      stripe,
+    );
+  }
 }
 
 /// Draws standard pitch markings for a 105 x 68 m pitch scaled to [size].
@@ -210,32 +251,25 @@ class PitchReplayPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     drawPitchBase(canvas, size);
 
-    if (trail.length > 1) {
-      final path = Path()
-        ..moveTo(trail.first.dx * size.width, trail.first.dy * size.height);
-      for (final p in trail.skip(1)) {
-        path.lineTo(p.dx * size.width, p.dy * size.height);
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = HavColors.ink.withValues(alpha: 0.45)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
+    final pen = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2.5;
+    Offset at(int i) =>
+        Offset(trail[i].dx * size.width, trail[i].dy * size.height);
+    for (var i = 1; i < trail.length; i++) {
+      pen.color = HavColors.ink.withValues(alpha: 0.65 * i / trail.length);
+      canvas.drawLine(at(i - 1), at(i), pen);
     }
-
     drawPitchLines(canvas, size);
 
     if (player != null) {
       final center = Offset(player!.dx * size.width, player!.dy * size.height);
-      canvas.drawCircle(center, 9, Paint()..color = HavColors.ink);
-      canvas.drawCircle(center, 5.5, Paint()..color = HavColors.surface);
-      if (!isEstimated) {
-        canvas.drawCircle(center, 3, Paint()..color = HavColors.heatHigh);
-      }
+      canvas.drawCircle(center, 9, Paint()..color = HavColors.surface);
+      canvas.drawCircle(
+        center,
+        6.5,
+        Paint()..color = isEstimated ? HavColors.inkSecondary : HavColors.ink,
+      );
     }
   }
 

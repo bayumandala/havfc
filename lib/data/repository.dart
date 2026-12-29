@@ -19,9 +19,36 @@ import 'remote/supabase_service.dart';
 
 const _uuid = Uuid();
 
+extension MatchResult on Match {
+  bool get hasScore {
+    if (scoreFor > 0 || scoreAgainst > 0) return true;
+    return _metricsMap(metricsJson)['scoreRecorded'] == true;
+  }
+
+  String get result => !hasScore
+      ? 'Tanpa skor'
+      : scoreFor > scoreAgainst
+      ? 'Menang'
+      : scoreFor < scoreAgainst
+      ? 'Kalah'
+      : 'Seri';
+  String get scoreLabel => hasScore ? '$scoreFor – $scoreAgainst' : '—';
+}
+
+Map<String, dynamic> _metricsMap(String raw) {
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is Map<String, dynamic>) return decoded;
+  } on FormatException {
+    // A legacy match may have no readable telemetry.
+  }
+  return {};
+}
+
 class MatchFormData {
   final String title;
   final String position;
+  final bool scoreRecorded;
   final int scoreFor;
   final int scoreAgainst;
   final int goals;
@@ -33,6 +60,7 @@ class MatchFormData {
   const MatchFormData({
     required this.title,
     this.position = '',
+    this.scoreRecorded = false,
     this.scoreFor = 0,
     this.scoreAgainst = 0,
     this.goals = 0,
@@ -326,7 +354,12 @@ class HavfcRepository {
               avgHr: Value(metrics.avgHr?.round()),
               maxHr: Value(metrics.maxHr?.round()),
               workRateMpm: Value(metrics.workRateMpm),
-              metricsJson: Value(jsonEncode(metrics.toJson())),
+              metricsJson: Value(
+                jsonEncode({
+                  ...metrics.toJson(),
+                  if (form.scoreRecorded) 'scoreRecorded': true,
+                }),
+              ),
               rawFilePath: Value(rawRel),
               externalId: Value(externalId),
               syncStatus: const Value('pending_upload'),
@@ -343,6 +376,8 @@ class HavfcRepository {
 
   Future<void> updateMatchMetadata(String id, MatchFormData form) =>
       _mutate(() async {
+        final existing = await matchById(id);
+        if (existing == null) return;
         await (db.update(db.matches)..where(
               (t) =>
                   t.id.equals(id) &
@@ -351,6 +386,12 @@ class HavfcRepository {
             ))
             .write(
               MatchesCompanion(
+                metricsJson: Value(
+                  jsonEncode({
+                    ..._metricsMap(existing.metricsJson),
+                    'scoreRecorded': form.scoreRecorded,
+                  }),
+                ),
                 title: Value(form.title),
                 position: Value(form.position),
                 scoreFor: Value(form.scoreFor),
@@ -405,7 +446,12 @@ class HavfcRepository {
             maxHr: Value(metrics.maxHr?.round()),
             workRateMpm: Value(metrics.workRateMpm),
             durationSec: Value(metrics.activeDurationSec.round()),
-            metricsJson: Value(jsonEncode(metrics.toJson())),
+            metricsJson: Value(
+              jsonEncode({
+                ...metrics.toJson(),
+                if (match.hasScore) 'scoreRecorded': true,
+              }),
+            ),
             updatedAt: Value(DateTime.now().toUtc()),
             editTimestamp: Value(newEditTimestamp()),
             syncStatus: const Value('pending_upload'),

@@ -1,4 +1,15 @@
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
+
+import '../../data/local/database.dart';
+import '../../core/constants/defaults.dart';
+import '../../domain/services/pitch_calibrator.dart';
+import '../../domain/services/pitch_display.dart';
+import '../../domain/services/track_interpolation.dart';
+import '../match_detail/pitch_painters.dart';
+import '../match_detail/match_detail_screen.dart';
+import '../garmin_sync/garmin_activities_screen.dart';
+import '../intervals_sync/intervals_activities_screen.dart';
+
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
@@ -23,7 +34,44 @@ class ImportMatchScreen extends ConsumerStatefulWidget {
 }
 
 class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
+  int _step = 0;
+  Venue? _venue;
+  ProcessedImport? _preview;
   bool _processing = false;
+  void _go(int next) {
+    FocusScope.of(context).unfocus();
+    if (next == 2 && _rating.text.trim().isNotEmpty) {
+      final rating = double.tryParse(_rating.text.trim().replaceAll(',', '.'));
+      if (rating == null || !rating.isFinite || rating < 1 || rating > 10) {
+        setState(() => _error = 'Rating harus berada di antara 1 dan 10.');
+        return;
+      }
+    }
+    if (next == 2 &&
+        _venue != null &&
+        VenueCorners.fromVenue(_venue!).homography == null) {
+      setState(
+        () => _error = 'Kalibrasi lapangan belum valid. Pilih lapangan lain.',
+      );
+      return;
+    }
+    if (next == 3) {
+      try {
+        _preview = _prepare(_processed!);
+      } catch (_) {
+        setState(
+          () => _error =
+              'Pratinjau gagal dibuat. Periksa lapangan dan pembagian babak.',
+        );
+        return;
+      }
+    }
+    setState(() {
+      _step = next;
+      _error = null;
+    });
+  }
+
   String? _error;
   ProcessedImport? _processed;
   late RangeValues _splits;
@@ -32,8 +80,8 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
 
   final _title = TextEditingController(text: 'Fun Football');
   final _position = TextEditingController();
-  final _scoreFor = TextEditingController(text: '0');
-  final _scoreAgainst = TextEditingController(text: '0');
+  final _scoreFor = TextEditingController();
+  final _scoreAgainst = TextEditingController();
   final _goals = TextEditingController(text: '0');
   final _assists = TextEditingController(text: '0');
   final _rating = TextEditingController();
@@ -52,7 +100,8 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
     super.dispose();
   }
 
-  int _intOf(TextEditingController c) => int.tryParse(c.text.trim()) ?? 0;
+  int _intOf(TextEditingController c) =>
+      (int.tryParse(c.text.trim()) ?? 0).clamp(0, 999).toInt();
   double? _ratingOf(TextEditingController c) {
     final text = c.text.trim().replaceAll(',', '.');
     if (text.isEmpty) return null;
@@ -60,23 +109,27 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
   }
 
   Future<void> _pickFile() async {
-    setState(() => _error = null);
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['fit', 'gpx'],
-    );
-    if (files.isEmpty) return;
-    final f = files.single;
-    final Uint8List bytes;
+    if (_processing) return;
+    setState(() {
+      _error = null;
+      _processing = true;
+    });
     try {
-      bytes = await f.readAsBytes();
-    } catch (_) {
-      if (mounted) setState(() => _error = 'File tidak dapat dibaca.');
-      return;
-    }
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['fit', 'gpx'],
+      );
+      if (files.isEmpty) return;
+      final f = files.single;
+      final Uint8List bytes;
+      try {
+        bytes = await f.readAsBytes();
+      } catch (_) {
+        if (mounted) setState(() => _error = 'File tidak dapat dibaca.');
+        return;
+      }
 
-    setState(() => _processing = true);
-    try {
+      if (!mounted) return;
       final pipeline = MatchPipeline(ref.read(repositoryProvider));
       final settings = ref.read(settingsProvider);
       final processed = await pipeline.process(
@@ -87,6 +140,8 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
       if (!mounted) return;
       setState(() {
         _processed = processed;
+        _venue = processed.venue;
+        _step = 1;
         _totalDuration = processed.totalDurationSec > 0
             ? processed.totalDurationSec
             : 1;
@@ -98,7 +153,7 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = e.toString().replaceFirst('FormatException: ', ''),
+          () => _error = e is FormatException ? e.message : 'Rekaman tidak dapat dibaca. Pilih berkas FIT atau GPX yang valid.',
         );
       }
     } finally {
@@ -106,41 +161,53 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
     }
   }
 
+  ProcessedImport _prepare(ProcessedImport p) {
+    final projection = _venue == null
+        ? null
+        : VenueCorners.fromVenue(_venue!).homography;
+    final points = projection == null
+        ? p.points
+        : PitchCalibrator.project(p.points, projection);
+    final settings = ref.read(settingsProvider);
+    final split = SplitConfig(
+      firstHalfEndSec: _splits.start,
+      secondHalfStartSec: _splits.end,
+    );
+    final metrics = AnalyticsEngine.compute(
+      points,
+      split,
+      config: settings.analytics,
+    );
+    return ProcessedImport(
+      fileName: p.fileName,
+      bytes: p.bytes,
+      startTime: p.startTime,
+      points: points,
+      venue: _venue,
+      metrics: metrics,
+      splits: split,
+      lapBoundaries: p.lapBoundaries,
+      totalDurationSec: p.totalDurationSec,
+      sourceFormat: p.sourceFormat,
+    );
+  }
+
   Future<void> _save() async {
-    final p = _processed;
-    if (p == null) return;
+    final updated = _preview;
+    if (updated == null || _processing) return;
     setState(() => _processing = true);
     try {
-      final settings = ref.read(settingsProvider);
-      final split = SplitConfig(
-        firstHalfEndSec: _splits.start,
-        secondHalfStartSec: _splits.end,
-      );
-      final metrics = AnalyticsEngine.compute(
-        p.points,
-        split,
-        config: settings.analytics,
-      );
-      final updated = ProcessedImport(
-        fileName: p.fileName,
-        bytes: p.bytes,
-        startTime: p.startTime,
-        points: p.points,
-        venue: p.venue,
-        metrics: metrics,
-        splits: split,
-        lapBoundaries: p.lapBoundaries,
-        totalDurationSec: p.totalDurationSec,
-        sourceFormat: p.sourceFormat,
-      );
       final repo = ref.read(repositoryProvider);
       final pipeline = MatchPipeline(repo);
       final userId = repo.activeUserId;
-      await pipeline.save(
+      final id = await pipeline.save(
         updated,
         MatchFormData(
           title: _title.text.trim().isEmpty ? 'Match' : _title.text.trim(),
           position: _position.text.trim(),
+          scoreRecorded:
+              _scoreFor.text.trim().isNotEmpty ||
+              _scoreAgainst.text.trim().isNotEmpty,
           scoreFor: _intOf(_scoreFor),
           scoreAgainst: _intOf(_scoreAgainst),
           goals: _intOf(_goals),
@@ -151,12 +218,27 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
         ),
         userId: userId,
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      HapticFeedback.lightImpact();
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => MatchDetailScreen(matchId: id)),
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              Icon(Icons.check_circle_outline),
+              SizedBox(width: 8),
+              Expanded(child: Text('Pertandingan tersimpan')),
+            ],
+          ),
+        ),
+      );
     } catch (e) {
       if (mounted) {
         setState(() {
           _processing = false;
-          _error = 'Gagal menyimpan: $e';
+          _error = 'Pertandingan belum tersimpan. Coba lagi.';
         });
       }
     }
@@ -166,339 +248,526 @@ class _ImportMatchScreenState extends ConsumerState<ImportMatchScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final p = _processed;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Import Match')),
-      body: SafeArea(
-        child: HavPageBody(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              StaggerItem(
-                index: 0,
-                child: HavCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+    final favorites = ref.watch(journalProvider).favorites;
+    final venues = [...ref.watch(venuesProvider).value ?? const <Venue>[]];
+    bool favorite(Venue v) => favorites.contains('${v.userId}/${v.id}');
+    venues.sort(
+      (a, b) => favorite(a) == favorite(b)
+          ? a.name.compareTo(b.name)
+          : favorite(a)
+          ? -1
+          : 1,
+    );
+    const stages = ['Sumber', 'Detail pertandingan', 'Babak', 'Pratinjau'];
+    return PopScope(
+      canPop: _step == 0 && !_processing,
+      onPopInvokedWithResult: (popped, result) {
+        if (!popped && !_processing && _step > 0) _go(_step - 1);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('Impor pertandingan'),
+          leading: BackButton(
+            onPressed: _processing
+                ? null
+                : () {
+                    if (_step == 0) {
+                      Navigator.pop(context);
+                    } else {
+                      _go(_step - 1);
+                    }
+                  },
+          ),
+        ),
+        bottomNavigationBar: (_step == 0 && p == null)
+            ? null
+            : SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: FilledButton.icon(
+                    onPressed: _processing
+                        ? null
+                        : _step == 3
+                        ? _save
+                        : () => _go(_step + 1),
+                    icon: Icon(
+                      _step == 3 ? Icons.check_rounded : Icons.arrow_forward,
+                    ),
+                    label: Text(_step == 3 ? 'Simpan pertandingan' : 'Lanjut'),
+                  ),
+                ),
+              ),
+        body: SafeArea(
+          child: HavPageBody(
+            child: ListView(
+              key: ValueKey(_step),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                Text(
+                  '${_step + 1} dari 4 · ${stages[_step]}',
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+                LinearProgressIndicator(
+                  value: (_step + 1) / 4,
+                  color: HavColors.sage,
+                ),
+                const SizedBox(height: 16),
+                if (_step == 0) ...[
+                  StaggerItem(
+                    index: 0,
+                    child: HavCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const HavIconBadge(
-                            icon: Icons.upload_file_rounded,
-                            size: 40,
-                            iconSize: 20,
-                            radius: 12,
+                          Row(
+                            children: [
+                              const HavIconBadge(
+                                icon: Icons.upload_file_rounded,
+                                size: 40,
+                                iconSize: 20,
+                                radius: 12,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Rekaman GPS',
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                    Text(
+                                      'Pilih rekaman .FIT atau .GPX dari jam tangan.',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Sumber Telemetri',
-                                  style: theme.textTheme.titleMedium,
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            child: BouncyTap(
+                              pressedScale: 0.97,
+                              child: OutlinedButton.icon(
+                                onPressed: _processing ? null : _pickFile,
+                                icon: Icon(
+                                  p == null
+                                      ? Icons.folder_open_rounded
+                                      : Icons.swap_horiz_rounded,
+                                  size: 18,
                                 ),
-                                Text(
-                                  'File .FIT Garmin Forerunner 55 atau .GPX.',
-                                  style: theme.textTheme.bodySmall,
+                                label: Text(
+                                  p == null
+                                      ? 'Pilih file .FIT / .GPX'
+                                      : 'Ganti file (${p.fileName})',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
-                      SizedBox(
-                        width: double.infinity,
-                        child: BouncyTap(
-                          pressedScale: 0.97,
-                          child: OutlinedButton.icon(
-                            onPressed: _processing ? null : _pickFile,
-                            icon: Icon(
-                              p == null
-                                  ? Icons.folder_open_rounded
-                                  : Icons.swap_horiz_rounded,
-                              size: 18,
-                            ),
-                            label: Text(
-                              p == null
-                                  ? 'Pilih file .FIT / .GPX'
-                                  : 'Ganti file (${p.fileName})',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_error != null) ...[
-                        const SizedBox(height: 12),
-                        HavNoticeBanner(message: _error!, isError: true),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              if (_processing) ...[
-                const SizedBox(height: 28),
-                const Center(
-                  child: CircularProgressIndicator(color: HavColors.ink),
-                ),
-                const SizedBox(height: 10),
-                Center(
-                  child: Text(
-                    'Memproses data di background…',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
-              ],
-              if (p != null) ...[
-                const SizedBox(height: 22),
-                const StaggerItem(
-                  index: 1,
-                  child: SectionHeader('Hasil Analisis'),
-                ),
-                StaggerItem(index: 2, child: _PreviewCard(processed: p)),
-                const SizedBox(height: 22),
-                StaggerItem(
-                  index: 3,
-                  child: SectionHeader(
-                    'Metadata Pertandingan',
-                    trailing: HavCountPill(p.sourceFormat.toUpperCase()),
-                  ),
-                ),
-                StaggerItem(
-                  index: 4,
-                  child: HavCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          fmtDate(p.startTime),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontFeatures: const [
-                              ui.FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _title,
-                          decoration: const InputDecoration(
-                            labelText: 'Judul match',
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _position,
-                          decoration: const InputDecoration(
-                            labelText: 'Posisi bermain (mis. CM, RW, CB)',
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _scoreFor,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Skor tim',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextField(
-                                controller: _scoreAgainst,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Skor lawan',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _goals,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Gol',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextField(
-                                controller: _assists,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Assist',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _rating,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Rating pribadi (1–10, opsional)',
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _notes,
-                          maxLines: 2,
-                          decoration: const InputDecoration(
-                            labelText: 'Catatan evaluasi',
-                          ),
-                        ),
-                      ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 22),
-                const StaggerItem(
-                  index: 5,
-                  child: SectionHeader('Orientasi Serangan'),
-                ),
-                StaggerItem(
-                  index: 6,
-                  child: HavCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Pada Babak 1, tim Anda menyerang ke arah mana?',
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Arah ini ditampilkan pada heatmap dan 2D replay.',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 14),
-                        SegmentedButton<AttackDirection>(
-                          expandedInsets: EdgeInsets.zero,
-                          segments: [
-                            for (final direction in AttackDirection.values)
-                              ButtonSegment(
-                                value: direction,
-                                icon: Icon(
-                                  direction == AttackDirection.left
-                                      ? Icons.arrow_back_rounded
-                                      : Icons.arrow_forward_rounded,
-                                ),
-                                label: Text(direction.label),
-                              ),
-                          ],
-                          selected: {_attackDirection},
-                          onSelectionChanged: _processing
-                              ? null
-                              : (selection) => setState(
-                                  () => _attackDirection = selection.first,
-                                ),
-                        ),
-                      ],
+                  const SizedBox(height: 16),
+                  const ProfileGarminCard(),
+                  const SizedBox(height: 12),
+                  const ProfileIntervalsCard(),
+                ],
+                if (_error != null)
+                  HavNoticeBanner(message: _error!, isError: true),
+                if (_processing) ...[
+                  const SizedBox(height: 28),
+                  const Center(
+                    child: CircularProgressIndicator(color: HavColors.ink),
+                  ),
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Text(
+                      _step == 3
+                          ? 'Menyimpan pertandingan…'
+                          : 'Membaca rekaman GPS…',
+                      style: theme.textTheme.bodySmall,
                     ),
                   ),
-                ),
-                const SizedBox(height: 22),
-                const StaggerItem(
-                  index: 7,
-                  child: SectionHeader('Split Babak'),
-                ),
-                StaggerItem(
-                  index: 8,
-                  child: HavCard(
-                    child: SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        activeTrackColor: HavColors.sage,
-                        inactiveTrackColor: HavColors.border,
-                        thumbColor: HavColors.ink,
-                        overlayColor: HavColors.sage.withValues(alpha: 0.2),
-                      ),
+                ],
+                if (p != null && _step == 1) ...[
+                  StaggerItem(
+                    index: 3,
+                    child: SectionHeader(
+                      'Informasi laga',
+                      trailing: HavCountPill(p.sourceFormat.toUpperCase()),
+                    ),
+                  ),
+                  StaggerItem(
+                    index: 4,
+                    child: HavCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Geser untuk mengatur akhir Babak 1 dan mulai Babak 2. '
-                            'Area jeda tidak dihitung dalam work rate.',
+                            '${fmtDate(p.startTime)} · ${TimeOfDay.fromDateTime(p.startTime.toLocal()).format(context)}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontFeatures: const [
+                                ui.FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          if (venues.isNotEmpty)
+                            DropdownButtonFormField<String>(
+                              isExpanded: true,
+                              initialValue:
+                                  venues.any((v) => v.id == _venue?.id)
+                                  ? _venue?.id
+                                  : null,
+                              decoration: const InputDecoration(
+                                labelText: 'Lapangan dan format',
+                              ),
+                              items: [
+                                for (final v in venues)
+                                  DropdownMenuItem(
+                                    value: v.id,
+                                    child: Text(
+                                      '${v.name} · ${pitchFormatFromCode(v.format).label}${favorite(v) ? ' · Favorit' : ''}',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (id) => setState(
+                                () => _venue = venues.firstWhere(
+                                  (v) => v.id == id,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _title,
+                            decoration: const InputDecoration(
+                              labelText: 'Judul laga',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _position,
+                            decoration: const InputDecoration(
+                              labelText: 'Posisi bermain (mis. CM, RW, CB)',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Kosongkan kedua skor jika hasil belum diketahui.',
                             style: theme.textTheme.bodySmall,
                           ),
-                          const SizedBox(height: 8),
-                          RangeSlider(
-                            values: _splits,
-                            max: _totalDuration,
-                            labels: RangeLabels(
-                              fmtDuration(_splits.start),
-                              fmtDuration(_splits.end),
+                          for (final (controller, label) in [
+                            (_scoreFor, 'Skor tim'),
+                            (_scoreAgainst, 'Skor lawan'),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: controller,
+                                      keyboardType: TextInputType.number,
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.digitsOnly,
+                                        LengthLimitingTextInputFormatter(3),
+                                      ],
+                                      decoration: InputDecoration(
+                                        labelText: label,
+                                      ),
+                                    ),
+                                  ),
+                                  for (final delta in [-1, 1])
+                                    IconButton(
+                                      tooltip: delta > 0
+                                          ? 'Tambah $label'
+                                          : 'Kurangi $label',
+                                      onPressed: () => controller.text =
+                                          (_intOf(controller) + delta)
+                                              .clamp(0, 999)
+                                              .toString(),
+                                      icon: Icon(
+                                        delta > 0 ? Icons.add : Icons.remove,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
-                            onChanged: (v) => setState(() {
-                              _splits = RangeValues(
-                                v.start.clamp(0, _totalDuration),
-                                v.end.clamp(v.start, _totalDuration),
-                              );
-                            }),
-                          ),
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  'Babak 1: 0:00 – ${fmtDuration(_splits.start)}',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    fontFeatures: const [
-                                      ui.FontFeature.tabularFigures(),
-                                    ],
+                              Expanded(
+                                child: TextField(
+                                  controller: _goals,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Gol',
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Babak 2 mulai ${fmtDuration(_splits.end)}',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    fontFeatures: const [
-                                      ui.FontFeature.tabularFigures(),
-                                    ],
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: _assists,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Assist',
                                   ),
-                                  textAlign: TextAlign.right,
                                 ),
                               ),
                             ],
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _rating,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Rating pribadi (1–10, opsional)',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _notes,
+                            maxLines: 2,
+                            decoration: const InputDecoration(
+                              labelText: 'Catatan evaluasi',
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 22),
-                StaggerItem(
-                  index: 9,
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: BouncyTap(
-                      pressedScale: 0.97,
-                      child: FilledButton.icon(
-                        onPressed: _processing ? null : _save,
-                        icon: const Icon(Icons.check_rounded),
-                        label: const Text('Simpan Match'),
+                  const SizedBox(height: 22),
+                ],
+                if (_step == 2) ...[
+                  const StaggerItem(
+                    index: 5,
+                    child: SectionHeader('Orientasi Serangan'),
+                  ),
+                  StaggerItem(
+                    index: 6,
+                    child: HavCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pada Babak 1, tim Anda menyerang ke arah mana?',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Arah ini ditampilkan pada heatmap dan 2D replay.',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 14),
+                          AspectRatio(
+                            aspectRatio: 2.5,
+                            child: CustomPaint(
+                              painter: const PitchReplayPainter(),
+                              child: Icon(
+                                _attackDirection == AttackDirection.left
+                                    ? Icons.west
+                                    : Icons.east,
+                                size: 48,
+                                color: HavColors.ink,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SegmentedButton<AttackDirection>(
+                            expandedInsets: EdgeInsets.zero,
+                            segments: [
+                              for (final direction in AttackDirection.values)
+                                ButtonSegment(
+                                  value: direction,
+                                  icon: Icon(
+                                    direction == AttackDirection.left
+                                        ? Icons.arrow_back_rounded
+                                        : Icons.arrow_forward_rounded,
+                                  ),
+                                  label: Text(direction.label),
+                                ),
+                            ],
+                            selected: {_attackDirection},
+                            onSelectionChanged: _processing
+                                ? null
+                                : (selection) => setState(
+                                    () => _attackDirection = selection.first,
+                                  ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 22),
+                  const StaggerItem(
+                    index: 7,
+                    child: SectionHeader('Split Babak'),
+                  ),
+                  StaggerItem(
+                    index: 8,
+                    child: HavCard(
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          activeTrackColor: HavColors.sage,
+                          inactiveTrackColor: HavColors.border,
+                          thumbColor: HavColors.ink,
+                          overlayColor: HavColors.sage.withValues(alpha: 0.2),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Geser untuk mengatur akhir Babak 1 dan mulai Babak 2. '
+                              'Area jeda tidak dihitung dalam work rate.',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 8),
+                            RangeSlider(
+                              values: _splits,
+                              max: _totalDuration,
+                              labels: RangeLabels(
+                                fmtDuration(_splits.start),
+                                fmtDuration(_splits.end),
+                              ),
+                              onChanged: (v) => setState(() {
+                                _splits = RangeValues(
+                                  v.start.clamp(0, _totalDuration),
+                                  v.end.clamp(v.start, _totalDuration),
+                                );
+                              }),
+                            ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'Babak 1: 0:00 – ${fmtDuration(_splits.start)}',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontFeatures: const [
+                                        ui.FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    'Babak 2 mulai ${fmtDuration(_splits.end)}',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontFeatures: const [
+                                        ui.FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                    textAlign: TextAlign.right,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Text(
+                    'Jeda ${fmtDuration(_splits.end - _splits.start)} · Aktif ${fmtDuration(_totalDuration - _splits.end + _splits.start)}',
+                  ),
+                  TextButton.icon(
+                    onPressed: _manualSplit,
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Atur waktu manual'),
+                  ),
+                ],
+                if (_step == 3 && _preview != null) ...[
+                  Text(_title.text, style: theme.textTheme.titleLarge),
+                  if (_scoreFor.text.isNotEmpty ||
+                      _scoreAgainst.text.isNotEmpty)
+                    Text(
+                      '${_intOf(_scoreFor)} – ${_intOf(_scoreAgainst)}',
+                      style: theme.textTheme.headlineMedium,
+                    ),
+                  const SizedBox(height: 12),
+                  _PreviewCard(processed: _preview!),
+                  if (_venue == null)
+                    const HavNoticeBanner(
+                      message: 'Pilih lapangan di tahap detail atau kalibrasi setelah menyimpan.',
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _manualSplit() async {
+    var start = _splits.start.round(), end = _splits.end.round();
+    final form = GlobalKey<FormState>();
+    final result = await showDialog<RangeValues>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Waktu sejak mulai'),
+        content: Form(
+          key: form,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final first in [true, false])
+                  TextFormField(
+                    initialValue: '${first ? start : end}',
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: first
+                          ? 'Akhir babak 1 (detik)'
+                          : 'Mulai babak 2 (detik)',
+                    ),
+                    onChanged: (v) {
+                      if (first) {
+                        start = int.tryParse(v) ?? -1;
+                      } else {
+                        end = int.tryParse(v) ?? -1;
+                      }
+                    },
+                    validator: (_) =>
+                        start < 0 || end < start || end > _totalDuration
+                        ? 'Urutkan waktu antara 0 dan ${_totalDuration.floor()}'
+                        : null,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(
+                  context,
+                  RangeValues(start.toDouble(), end.toDouble()),
+                );
+              }
+            },
+            child: const Text('Terapkan'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && result != null) setState(() => _splits = result);
   }
 }
 
@@ -511,6 +780,15 @@ class _PreviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = processed.metrics;
     final hasVenue = processed.venue != null;
+    final projection = hasVenue
+        ? VenueCorners.fromVenue(processed.venue!).homography
+        : null;
+    final pitch = projection == null
+        ? null
+        : buildPitchDisplay(
+            interpolateTrackForDisplay(processed.points),
+            projection,
+          ).during(processed.splits, PitchPeriod.all);
     return Column(
       children: [
         HavHeroCard(
@@ -554,6 +832,18 @@ class _PreviewCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
+        if (pitch != null && pitch.insidePoints.isNotEmpty)
+          AspectRatio(
+            aspectRatio: defaultPitchAspectRatio,
+            child: CustomPaint(
+              painter: PitchDisplayMode.heatmap.painter(pitch),
+            ),
+          )
+        else if (hasVenue)
+          const HavNoticeBanner(
+            message: 'Tidak ada titik GPS di dalam lapangan ini.',
+          ),
+        const SizedBox(height: 12),
         HavStripCard(
           metrics: [
             HavStripMetric(

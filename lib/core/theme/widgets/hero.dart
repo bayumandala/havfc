@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/palette.dart';
+import '../app_theme.dart';
 import 'cards.dart';
 
 // Brightens echo ghosts past their source colors so the trail reads against
@@ -60,7 +61,7 @@ class _HavHeroCardState extends State<HavHeroCard>
     with SingleTickerProviderStateMixin, RouteAware {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1000),
+    duration: const Duration(milliseconds: 500),
   );
 
   bool _subscribed = false;
@@ -90,7 +91,7 @@ class _HavHeroCardState extends State<HavHeroCard>
   }
 
   @override
-  void didPopNext() => _play();
+  void didPopNext() => _controller.value = 1;
 
   @override
   void dispose() {
@@ -147,7 +148,7 @@ class _HavHeroCardState extends State<HavHeroCard>
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(HavLayout.heroRadius),
         gradient: const LinearGradient(
           colors: [Color(0xFF28323F), HavColors.ink],
           begin: Alignment.topLeft,
@@ -155,9 +156,9 @@ class _HavHeroCardState extends State<HavHeroCard>
         ),
         boxShadow: [
           BoxShadow(
-            color: HavColors.ink.withValues(alpha: 0.16),
+            color: HavColors.ink.withValues(alpha: 0.09),
             blurRadius: 20,
-            offset: const Offset(0, 10),
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -185,7 +186,7 @@ class _PitchMotifPainter extends CustomPainter {
       ..strokeWidth = 1.2
       ..color = HavColors.sage.withValues(alpha: 0.14);
 
-    final circleCenter = Offset(size.width * 0.92, size.height * 0.42);
+    final circleCenter = Offset(size.width * 0.84, size.height * 0.42);
     final circleRadius = math.min(size.height * 0.56, 78.0);
 
     canvas.drawLine(
@@ -196,7 +197,7 @@ class _PitchMotifPainter extends CustomPainter {
     canvas.drawCircle(circleCenter, circleRadius, linePaint);
     canvas.drawCircle(
       circleCenter,
-      circleRadius * 0.45,
+      circleRadius * 0.88,
       linePaint..color = HavColors.sage.withValues(alpha: 0.08),
     );
     canvas.drawCircle(
@@ -358,7 +359,6 @@ class HavUnitNumber extends StatelessWidget {
       fontSize: fontSize,
       fontWeight: FontWeight.w700,
       letterSpacing: -0.5,
-      color: HavColors.ink,
       fontFeatures: const [ui.FontFeature.tabularFigures()],
     );
     final parsed = double.tryParse(value);
@@ -366,9 +366,7 @@ class HavUnitNumber extends StatelessWidget {
     final number = animate && parsed != null
         ? TweenAnimationBuilder<double>(
             tween: Tween<double>(begin: reduce ? parsed : 0.0, end: parsed),
-            duration: reduce
-                ? Duration.zero
-                : const Duration(milliseconds: 750),
+            duration: reduce ? Duration.zero : HavLayout.number,
             curve: Curves.easeOutCubic,
             builder: (context, v, _) {
               final decimals = value.contains('.')
@@ -393,7 +391,6 @@ class HavUnitNumber extends StatelessWidget {
               fontFamily: 'Inter',
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: HavColors.inkSecondary,
             ),
           ),
         ],
@@ -467,7 +464,11 @@ class HavStripMetric extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 13, color: HavColors.inkSecondary),
+                Icon(
+                  icon,
+                  size: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 4),
               ],
               Flexible(
@@ -489,7 +490,6 @@ class HavStripMetric extends StatelessWidget {
                 fontFamily: 'Plus Jakarta Sans',
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: HavColors.ink,
                 fontFeatures: [ui.FontFeature.tabularFigures()],
               ),
             ),

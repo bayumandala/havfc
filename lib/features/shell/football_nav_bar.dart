@@ -1,18 +1,24 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/palette.dart';
 
 const _items = [
-  (label: 'Home', icon: Icons.dashboard_outlined, activeIcon: Icons.dashboard),
   (
-    label: 'Matches',
+    label: 'Beranda',
+    icon: Icons.dashboard_outlined,
+    activeIcon: Icons.dashboard,
+  ),
+  (
+    label: 'Laga',
     icon: Icons.sports_soccer_outlined,
     activeIcon: Icons.sports_soccer,
   ),
-  (label: 'Venues', icon: Icons.stadium_outlined, activeIcon: Icons.stadium),
-  (label: 'Profile', icon: Icons.person_outline, activeIcon: Icons.person),
+  (label: 'Lapangan', icon: Icons.stadium_outlined, activeIcon: Icons.stadium),
+  (label: 'Profil', icon: Icons.person_outline, activeIcon: Icons.person),
 ];
 
 const double _barTop = 16;
@@ -23,8 +29,8 @@ const double _notchRadius = 30;
 const double _notchShoulder = 12;
 const double _circleRadius = 26;
 const double _circleCenterY = _barTop + 10;
-const double _bounceDistance = 9;
-const Duration _moveDuration = Duration(milliseconds: 460);
+const double _bounceDistance = 5;
+const Duration _moveDuration = Duration(milliseconds: 340);
 
 double _interval(double t, double start, double end, Curve curve) {
   if (t <= start) return 0;
@@ -93,7 +99,11 @@ class _FootballNavBarState extends State<FootballNavBar>
       _leavingIndex = oldWidget.index;
       _from = _position;
       _to = widget.index.toDouble();
-      _controller.forward(from: 0);
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.value = 1;
+      } else {
+        _controller.forward(from: 0);
+      }
     }
   }
 
@@ -288,10 +298,18 @@ class _FootballNavBarState extends State<FootballNavBar>
                               selected: i == widget.index,
                               label: _items[i].label,
                               child: GestureDetector(
-                                key: ValueKey('nav-${_items[i].label}'),
+                                key: ValueKey(
+                                  const [
+                                    'nav-Home',
+                                    'nav-Matches',
+                                    'nav-Venues',
+                                    'nav-Profile',
+                                  ][i],
+                                ),
                                 behavior: HitTestBehavior.opaque,
                                 onTap: () {
                                   if (i != widget.index) {
+                                    HapticFeedback.selectionClick();
                                     widget.onSelected(i);
                                   }
                                 },
@@ -368,7 +386,7 @@ class _NavBarPainter extends CustomPainter {
     canvas.drawPath(
       body.shift(const Offset(0, 8)),
       Paint()
-        ..color = HavColors.ink.withValues(alpha: 0.18)
+        ..color = HavColors.ink.withValues(alpha: 0.10)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
     );
     canvas.drawPath(body, Paint()..color = HavColors.surface);

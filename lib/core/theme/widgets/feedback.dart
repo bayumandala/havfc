@@ -341,7 +341,9 @@ class HavCountPill extends StatelessWidget {
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: HavColors.positiveInk,
+          color: Theme.of(context).brightness == Brightness.dark
+              ? HavColors.background
+              : HavColors.positiveInk,
           fontWeight: FontWeight.w700,
           fontFeatures: const [ui.FontFeature.tabularFigures()],
         ),
@@ -365,7 +367,11 @@ class HavNoticeBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = isError ? HavColors.heatPeak : HavColors.positiveInk;
+    final fg = Theme.of(context).brightness == Brightness.dark
+        ? HavColors.background
+        : isError
+        ? HavColors.heatPeak
+        : HavColors.positiveInk;
     final bg = isError
         ? HavColors.heatPeak.withValues(alpha: 0.10)
         : HavColors.sage.withValues(alpha: 0.20);
@@ -449,4 +455,27 @@ class HavErrorState extends StatelessWidget {
       ),
     );
   }
+}
+
+class HavSkeleton extends StatelessWidget {
+  const HavSkeleton({super.key});
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Memuat data',
+    child: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        for (final height in [208.0, 48.0, 144.0, 88.0])
+          Container(
+            height: height,
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: 0.07),
+              borderRadius: BorderRadius.circular(20),
+            ),
+          ),
+      ],
+    ),
+  );
 }

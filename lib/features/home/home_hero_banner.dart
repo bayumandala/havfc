@@ -50,7 +50,7 @@ class HomeHeroBanner extends StatelessWidget {
                       : Icons.sports_soccer_rounded,
                   label: allStats.avgRating != null
                       ? allStats.avgRating!.toStringAsFixed(1)
-                      : '${allStats.count} Match',
+                      : '${allStats.count} laga',
                 ),
               ],
             ],
@@ -58,8 +58,8 @@ class HomeHeroBanner extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             hasMatches
-                ? 'Performa terakumulasi dari ${allStats.count} pertandingan tercatat.'
-                : 'Import file .FIT atau .GPX dari jam tangan untuk mulai menganalisis performa bermain.',
+                ? 'Total jarak · ${allStats.count} laga sepanjang waktu'
+                : 'Impor file .FIT atau .GPX dari jam tangan untuk mulai menganalisis performa bermain.',
             style: TextStyle(
               fontFamily: 'Inter',
               fontSize: 13,
@@ -68,18 +68,30 @@ class HomeHeroBanner extends StatelessWidget {
             ),
           ),
           if (hasMatches) ...[
-            const SizedBox(height: 18),
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: (allStats.totalDistanceM / 1000).toStringAsFixed(2),
+                    style: Theme.of(context).textTheme.headlineLarge
+                        ?.copyWith(color: HavColors.background),
+                  ),
+                  TextSpan(
+                    text: ' km',
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(color: HavColors.sage),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             const HavHeroDivider(),
             const SizedBox(height: 14),
             HavHeroStatRow(
               stats: [
+                HavHeroStat(label: 'Sprint', value: '${allStats.totalSprints}'),
                 HavHeroStat(
-                  label: 'Total Jarak',
-                  value:
-                      '${(allStats.totalDistanceM / 1000).toStringAsFixed(1)} km',
-                ),
-                HavHeroStat(
-                  label: 'Peak Speed',
+                  label: 'Top Speed',
                   value: fmtSpeedKmh(allStats.peakSpeedKmh),
                 ),
                 HavHeroStat(
@@ -90,7 +102,8 @@ class HomeHeroBanner extends StatelessWidget {
                 ),
               ],
             ),
-          ] else ...[
+          ],
+          ...[
             const SizedBox(height: 18),
             BouncyTap(
               child: Material(
@@ -100,9 +113,9 @@ class HomeHeroBanner extends StatelessWidget {
                 child: InkWell(
                   onTap: onImport,
                   child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                    padding: EdgeInsets.symmetric(horizontal: 18, vertical: 15),
                     child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
                           Icons.upload_file_rounded,
@@ -112,7 +125,7 @@ class HomeHeroBanner extends StatelessWidget {
                         SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            'Import File .FIT / .GPX',
+                            'Impor pertandingan',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

@@ -10,6 +10,8 @@ import '../../data/local/database.dart';
 import '../../domain/services/pitch_calibrator.dart';
 import '../../providers.dart';
 import 'venue_edit_screen.dart';
+import '../match_detail/pitch_painters.dart';
+import '../../core/utils/format.dart';
 
 class VenuesScreen extends ConsumerWidget {
   const VenuesScreen({super.key});
@@ -24,7 +26,7 @@ class VenuesScreen extends ConsumerWidget {
     final venuesAsync = ref.watch(venuesProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Venues'),
+        title: const Text('Lapangan'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
@@ -38,15 +40,20 @@ class VenuesScreen extends ConsumerWidget {
       ),
       body: HavPageBody(
         child: venuesAsync.when(
-          loading: () => const Center(
-            child: CircularProgressIndicator(color: HavColors.ink),
-          ),
+          loading: () => const HavSkeleton(),
           error: (e, _) => HavErrorState(
             title: 'Gagal memuat daftar venue.',
-            detail: '$e',
+            detail: 'Muat ulang untuk mencoba lagi.',
             onRetry: () => ref.invalidate(venuesProvider),
           ),
-          data: (venues) {
+          data: (items) {
+            final favorites = ref.watch(journalProvider).favorites;
+            final venues = [
+              for (final v in items)
+                if (favorites.contains('${v.userId}/${v.id}')) v,
+              for (final v in items)
+                if (!favorites.contains('${v.userId}/${v.id}')) v,
+            ];
             final count11 = venues.where((v) => v.format == '11v11').length;
             final countMini = venues
                 .where((v) => v.format == 'mini_soccer')
@@ -224,6 +231,13 @@ class _VenueTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final key = '${venue.userId}/${venue.id}';
+    final favorite = ref.watch(journalProvider).favorites.contains(key);
+    final games = ref
+        .watch(matchesProvider)
+        .value
+        ?.where((m) => m.venueId == venue.id)
+        .toList();
     final format = pitchFormatFromCode(venue.format);
     final dimensions = VenueCorners.fromVenue(venue).dimensionsM;
     return BouncyTap(
@@ -238,11 +252,33 @@ class _VenueTile extends ConsumerWidget {
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                const HavIconBadge(
-                  icon: Icons.stadium_rounded,
-                  size: 48,
-                  iconSize: 22,
-                  radius: 14,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 68,
+                      child: AspectRatio(
+                        aspectRatio:
+                            dimensions.widthM > 0 && dimensions.lengthM > 0
+                            ? dimensions.lengthM / dimensions.widthM
+                            : defaultPitchAspectRatio,
+                        child: const CustomPaint(painter: PitchReplayPainter()),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: favorite ? 'Lepas favorit' : 'Jadikan favorit',
+                      onPressed: () =>
+                          ref.read(journalProvider.notifier).toggle(key),
+                      icon: Icon(
+                        favorite
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        color: theme.brightness == Brightness.dark
+                            ? HavColors.sage
+                            : HavColors.positiveInk,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -273,7 +309,9 @@ class _VenueTile extends ConsumerWidget {
                             child: Text(
                               format.label,
                               style: theme.textTheme.labelSmall?.copyWith(
-                                color: HavColors.positiveInk,
+                                color: theme.brightness == Brightness.dark
+                                    ? HavColors.sage
+                                    : HavColors.positiveInk,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -284,7 +322,7 @@ class _VenueTile extends ConsumerWidget {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: HavColors.background,
+                              color: theme.scaffoldBackgroundColor,
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
@@ -297,6 +335,21 @@ class _VenueTile extends ConsumerWidget {
                             ),
                           ),
                         ],
+                      ),
+                      if (games != null)
+                        Text(
+                          '${games.length} laga${games.isEmpty ? '' : ' · ${fmtDate(games.first.playedAt)}'}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      Text(
+                        VenueCorners.fromVenue(venue).homography == null
+                            ? 'Periksa kalibrasi'
+                            : 'Terkalibrasi',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.brightness == Brightness.dark
+                              ? HavColors.sage
+                              : HavColors.positiveInk,
+                        ),
                       ),
                       const SizedBox(height: 5),
                       Row(

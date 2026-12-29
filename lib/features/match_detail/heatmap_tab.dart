@@ -47,6 +47,7 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
   PitchFormat _format = PitchFormat.elevenV11;
   bool _saving = false;
   bool _recalibrating = false;
+  PitchPeriod _period = PitchPeriod.all;
   PitchDisplayMode _mode = PitchDisplayMode.heatmap;
   String? _error;
 
@@ -157,7 +158,14 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
     if (venue == null || _recalibrating) {
       return _buildPlotView(context, cache, venue);
     }
-    final pitch = ref.watch(pitchDisplayProvider((cache: cache, venue: venue)));
+    final pitch = ref.watch(
+      periodPitchProvider((
+        cache: cache,
+        venue: venue,
+        match: widget.match,
+        period: _period,
+      )),
+    );
     final dimensions = PitchCalibrator.dimensionsForVenue(venue);
     if (pitch == null || dimensions == null) {
       return _buildPlotView(context, cache, venue, invalidCalibration: true);
@@ -173,7 +181,15 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
   ) {
     final theme = Theme.of(context);
     final format = pitchFormatFromCode(venue.format);
-    final direction = attackDirectionFromCode(widget.match.attackDirection);
+    final split = splitForMatch(widget.match, widget.cache!.points.last.t);
+
+    final startsRight =
+        attackDirectionFromCode(widget.match.attackDirection) ==
+        AttackDirection.right;
+    final direction = startsRight != (_period == PitchPeriod.second)
+        ? AttackDirection.right
+        : AttackDirection.left;
+    final zones = pitch.distribution(split, startsRight);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
@@ -235,7 +251,9 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Sisi lapangan kiri dan kanan',
+                        _period == PitchPeriod.all
+                            ? 'Arah awal · berbalik setelah jeda'
+                            : 'Arah babak terpilih',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -247,6 +265,17 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
           ),
         ),
         const SizedBox(height: 12),
+        SegmentedButton<PitchPeriod>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: PitchPeriod.all, label: Text('Semua')),
+            ButtonSegment(value: PitchPeriod.first, label: Text('Babak 1')),
+            ButtonSegment(value: PitchPeriod.second, label: Text('Babak 2')),
+          ],
+          selected: {_period},
+          onSelectionChanged: (v) => setState(() => _period = v.single),
+        ),
+        const SizedBox(height: 8),
         PitchModeSelector(
           mode: _mode,
           onChanged: (mode) => setState(() => _mode = mode),
@@ -284,6 +313,59 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
           ),
         ),
         const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            icon: const Icon(Icons.fullscreen),
+            label: const Text('Layar penuh'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => _PitchZoom(
+                  painter: _mode.painter(pitch),
+                  ratio: dimensions.lengthM / dimensions.widthM,
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (zones.isNotEmpty)
+          HavCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Waktu di lapangan', style: theme.textTheme.titleMedium),
+                Text(
+                  'Area terlama · ${zones.entries.take(3).reduce((a, b) => a.value >= b.value ? a : b).key}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                for (final zone in zones.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(zone.key)),
+                        Expanded(
+                          child: LinearProgressIndicator(
+                            value: zone.value,
+                            color: HavColors.positiveInk,
+                            backgroundColor: HavColors.border,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text('${(zone.value * 100).round()}%'),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  'Relatif terhadap arah serangan, tanpa jeda dan celah GPS panjang.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 12),
         if (_mode == PitchDisplayMode.heatmap)
           StaggerItem(
             index: 3,
@@ -292,9 +374,30 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Densitas KDE (Gaussian σ = ${Defaults.kdeSigmaCells} sel)',
-                    style: theme.textTheme.bodySmall,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Intensitas pergerakan',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Cara membaca heatmap',
+                        icon: const Icon(Icons.info_outline),
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          builder: (_) => const SafeArea(
+                            child: ListTile(
+                              title: Text('Intensitas pergerakan'),
+                              subtitle: Text(
+                                'Warna menunjukkan kepadatan posisi GPS asli pada periode terpilih. KDE Gaussian menggunakan σ = ${Defaults.kdeSigmaCells} sel.',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   Container(
@@ -666,4 +769,47 @@ class _MatchHeatmapTabState extends ConsumerState<MatchHeatmapTab> {
       ],
     );
   }
+}
+
+class _PitchZoom extends StatefulWidget {
+  final CustomPainter painter;
+  final double ratio;
+  const _PitchZoom({required this.painter, required this.ratio});
+  @override
+  State<_PitchZoom> createState() => _PitchZoomState();
+}
+
+class _PitchZoomState extends State<_PitchZoom> {
+  final controller = TransformationController();
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Lapangan'),
+      actions: [
+        IconButton(
+          tooltip: 'Atur ulang zoom',
+          onPressed: () => controller.value = Matrix4.identity(),
+          icon: const Icon(Icons.zoom_out_map),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: InteractiveViewer(
+        transformationController: controller,
+        maxScale: 6,
+        child: Center(
+          child: AspectRatio(
+            aspectRatio: widget.ratio,
+            child: CustomPaint(painter: widget.painter),
+          ),
+        ),
+      ),
+    ),
+  );
 }

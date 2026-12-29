@@ -7,6 +7,7 @@ import '../../core/constants/palette.dart';
 import '../../core/theme/widgets.dart';
 import '../../core/utils/format.dart';
 import '../../data/local/database.dart';
+import '../../providers.dart';
 import '../../domain/models/match_metrics.dart';
 
 const _speedZoneColors = [
@@ -18,7 +19,7 @@ const _speedZoneColors = [
 ];
 
 const _hrZoneColors = [
-  Color(0xFFC8D6C2),
+  HavColors.inkSecondary,
   HavColors.sage,
   HavColors.heatMid,
   HavColors.heatHigh,
@@ -26,6 +27,7 @@ const _hrZoneColors = [
 ];
 
 class MatchOverviewTab extends StatelessWidget {
+  final Widget? pitchPreview;
   final Match match;
   final MatchMetrics? metrics;
   final String? venueName;
@@ -33,6 +35,7 @@ class MatchOverviewTab extends StatelessWidget {
 
   const MatchOverviewTab({
     super.key,
+    this.pitchPreview,
     required this.match,
     required this.metrics,
     required this.venueName,
@@ -52,17 +55,8 @@ class MatchOverviewTab extends StatelessWidget {
     }
 
     final hrTotal = m.hrZoneTimeSec.values.fold<double>(0, (a, b) => a + b);
-    final hasScore = match.scoreFor > 0 || match.scoreAgainst > 0;
-    String resultLabel = 'MATCH';
-    if (hasScore) {
-      if (match.scoreFor > match.scoreAgainst) {
-        resultLabel = 'MENANG';
-      } else if (match.scoreFor < match.scoreAgainst) {
-        resultLabel = 'KALAH';
-      } else {
-        resultLabel = 'SERI';
-      }
-    }
+    final hasScore = match.hasScore;
+    final resultLabel = match.result.toUpperCase();
     final metaParts = [
       fmtDate(match.playedAt),
       if (match.position.isNotEmpty) match.position,
@@ -109,37 +103,32 @@ class MatchOverviewTab extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    if (hasScore) ...[
+                Center(
+                  child: Column(
+                    children: [
+                      if (hasScore)
+                        Text(
+                          match.scoreLabel,
+                          style: theme.textTheme.headlineLarge?.copyWith(
+                            color: HavColors.background,
+                          ),
+                        ),
                       Text(
-                        '${match.scoreFor} – ${match.scoreAgainst}',
-                        style: const TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.6,
+                        metaParts.join(' · '),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
                           color: HavColors.background,
-                          fontFeatures: [ui.FontFeature.tabularFigures()],
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      if (match.goals > 0 || match.assists > 0)
+                        Text(
+                          '${match.goals} gol · ${match.assists} assist',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: HavColors.sage,
+                          ),
+                        ),
                     ],
-                    Expanded(
-                      child: Text(
-                        metaParts.join(' • '),
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 12,
-                          color: HavColors.background.withValues(alpha: 0.78),
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 const HavHeroDivider(),
@@ -164,7 +153,51 @@ class MatchOverviewTab extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        ?pitchPreview,
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            icon: const Icon(Icons.info_outline),
+            label: const Text('Arti metrik'),
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              useSafeArea: true,
+              builder: (_) => const SafeArea(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ListTile(
+                        title: Text('Work Rate'),
+                        subtitle: Text(
+                          'Jarak dalam meter per menit bermain aktif.',
+                        ),
+                      ),
+                      ListTile(
+                        title: Text('HSR'),
+                        subtitle: Text(
+                          'Jarak lari kecepatan tinggi termasuk sprint.',
+                        ),
+                      ),
+                      ListTile(
+                        title: Text('HR'),
+                        subtitle: Text(
+                          'Detak jantung per menit. Zona mengikuti pengaturan HR maksimum di profil.',
+                        ),
+                      ),
+                      ListTile(
+                        title: Text('Sprint'),
+                        subtitle: Text(
+                          'Jumlah sprint berdasarkan ambang kecepatan di profil.',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
         StaggerItem(
           index: 1,
           child: IntrinsicHeight(
@@ -186,7 +219,6 @@ class MatchOverviewTab extends StatelessWidget {
                                   fontFamily: 'Inter',
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
-                                  color: HavColors.inkSecondary,
                                 ),
                               ),
                             ),
@@ -237,7 +269,6 @@ class MatchOverviewTab extends StatelessWidget {
                                   fontFamily: 'Inter',
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
-                                  color: HavColors.inkSecondary,
                                 ),
                               ),
                             ),
@@ -260,7 +291,6 @@ class MatchOverviewTab extends StatelessWidget {
                               fontSize: 22,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.4,
-                              color: HavColors.ink,
                               fontFeatures: [ui.FontFeature.tabularFigures()],
                             ),
                           ),
@@ -326,7 +356,7 @@ class MatchOverviewTab extends StatelessWidget {
         StaggerItem(
           index: 3,
           child: SectionHeader(
-            'Komparasi Babak',
+            'Perbandingan babak',
             trailing: TextButton.icon(
               onPressed: onEditSplit,
               icon: const Icon(Icons.tune_rounded, size: 16),
@@ -382,6 +412,13 @@ class MatchOverviewTab extends StatelessWidget {
                       : '${v.round()} bpm',
                 ),
                 const Divider(height: 20),
+                if (m.half1.workRateMpm > 0 && m.half2.durationSec > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Work Rate ${m.half2.workRateMpm >= m.half1.workRateMpm ? 'naik' : 'turun'} ${((m.half2.workRateMpm / m.half1.workRateMpm - 1) * 100).abs().toStringAsFixed(1)}% pada babak kedua.',
+                    ),
+                  ),
                 Row(
                   children: [
                     Expanded(
@@ -536,7 +573,7 @@ class MatchOverviewTab extends StatelessWidget {
 
   Widget _dropChip(ThemeData theme, String label, String value) {
     final negative = value.startsWith('-');
-    final fg = negative ? HavColors.heatPeak : HavColors.positiveInk;
+    final fg = theme.colorScheme.onSurface;
     final bg = negative
         ? HavColors.heatPeak.withValues(alpha: 0.10)
         : HavColors.sage.withValues(alpha: 0.20);

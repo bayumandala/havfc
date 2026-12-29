@@ -16,8 +16,8 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
-  static const _pages = [
-    HomeScreen(),
+  late final _pages = [
+    HomeScreen(onTab: (i) => setState(() => _index = i)),
     MatchesScreen(),
     VenuesScreen(),
     ProfileScreen(),

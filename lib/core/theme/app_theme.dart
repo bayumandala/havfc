@@ -4,7 +4,57 @@ import 'package:material_ui/material_ui.dart';
 
 import '../constants/palette.dart';
 
+abstract final class HavLayout {
+  static const gap = 8.0;
+  static const inset = 16.0;
+  static const section = 24.0;
+  static const heroRadius = 26.0;
+  static const page = EdgeInsets.fromLTRB(inset, gap, inset, 32);
+  static const transition = Duration(milliseconds: 240);
+  static const number = Duration(milliseconds: 350);
+}
+
 class AppTheme {
+  static ThemeData charcoal() {
+    final day = light();
+    final scheme = ColorScheme.fromSeed(
+      seedColor: HavColors.sage,
+      brightness: Brightness.dark,
+      primary: HavColors.sage,
+      onPrimary: HavColors.ink,
+      secondaryContainer: HavColors.positiveInk,
+      onSecondaryContainer: HavColors.background,
+      surface: const Color(0xFF28323F),
+      onSurface: HavColors.background,
+    );
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: HavColors.ink,
+      fontFamily: 'Inter',
+      textTheme: day.textTheme.apply(
+        bodyColor: HavColors.background,
+        displayColor: HavColors.background,
+      ),
+      appBarTheme: day.appBarTheme.copyWith(
+        backgroundColor: HavColors.ink,
+        foregroundColor: HavColors.background,
+        titleTextStyle: day.appBarTheme.titleTextStyle?.copyWith(
+          color: HavColors.background,
+        ),
+      ),
+      inputDecorationTheme: day.inputDecorationTheme.copyWith(
+        fillColor: scheme.surface,
+        labelStyle: const TextStyle(color: HavColors.background),
+        focusedBorder: const OutlineInputBorder(
+          borderSide: BorderSide(color: HavColors.sage),
+        ),
+      ),
+      bottomSheetTheme: day.bottomSheetTheme,
+    );
+  }
+
   static ThemeData light() {
     final base = ThemeData(
       useMaterial3: true,
@@ -32,10 +82,10 @@ class AppTheme {
 
     return base.copyWith(
       textTheme: base.textTheme.copyWith(
-        headlineLarge: jakarta(32, FontWeight.w700, -0.6),
+        headlineLarge: jakarta(38, FontWeight.w800, -0.6),
         headlineMedium: jakarta(26, FontWeight.w700, -0.4),
         headlineSmall: jakarta(22, FontWeight.w600, -0.2),
-        titleLarge: jakarta(18, FontWeight.w600),
+        titleLarge: jakarta(18, FontWeight.w700),
         titleMedium: jakarta(16, FontWeight.w600),
         titleSmall: jakarta(14, FontWeight.w600),
         bodyLarge: const TextStyle(
@@ -45,7 +95,7 @@ class AppTheme {
         ),
         bodyMedium: const TextStyle(
           fontFamily: 'Inter',
-          fontSize: 13,
+          fontSize: 14,
           color: HavColors.ink,
         ),
         bodySmall: const TextStyle(
@@ -55,15 +105,21 @@ class AppTheme {
         ),
         labelLarge: const TextStyle(
           fontFamily: 'Inter',
-          fontSize: 13,
+          fontSize: 14,
           fontWeight: FontWeight.w500,
           color: HavColors.ink,
         ),
         labelSmall: const TextStyle(
           fontFamily: 'Inter',
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w500,
           color: HavColors.inkSecondary,
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        showDragHandle: true,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       cardTheme: CardThemeData(
@@ -86,7 +142,7 @@ class AppTheme {
         centerTitle: false,
         titleTextStyle: TextStyle(
           fontFamily: 'Plus Jakarta Sans',
-          fontSize: 20,
+          fontSize: 24,
           fontWeight: FontWeight.w600,
           color: HavColors.ink,
         ),
@@ -115,6 +171,7 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
           backgroundColor: HavColors.ink,
           foregroundColor: HavColors.background,
           textStyle: const TextStyle(
@@ -128,6 +185,7 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
           foregroundColor: HavColors.ink,
           side: const BorderSide(color: HavColors.borderStrong),
           textStyle: const TextStyle(
@@ -175,7 +233,7 @@ class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontFamily: 'Inter',
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w600
                 : FontWeight.w500,

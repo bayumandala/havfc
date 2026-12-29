@@ -28,6 +28,8 @@ class VenueEditScreen extends ConsumerStatefulWidget {
 class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
   late final TextEditingController _name;
   late PitchFormat _format;
+  final _accuracy = <int, double>{};
+  int? _activeCorner;
   late List<TextEditingController> _lat;
   late List<TextEditingController> _lon;
   bool _saving = false;
@@ -163,6 +165,7 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
         ),
       );
       if (!mounted) return;
+      _accuracy[index] = position.accuracy;
       _lat[index].text = position.latitude.toStringAsFixed(7);
       _lon[index].text = position.longitude.toStringAsFixed(7);
       setState(() => _error = null);
@@ -178,6 +181,11 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ready = [
+      for (var i = 0; i < 4; i++)
+        double.tryParse(_lat[i].text.replaceAll(',', '.')) != null &&
+            double.tryParse(_lon[i].text.replaceAll(',', '.')) != null,
+    ];
     final corners = _parsedCorners();
     final dimensions = corners == null
         ? null
@@ -264,7 +272,9 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
                 index: 2,
                 child: SectionHeader(
                   'Kalibrasi 4 Sudut',
-                  trailing: HavCountPill(corners != null ? '4/4 siap' : 'GPS'),
+                  trailing: HavCountPill(
+                    '${ready.where((v) => v).length}/4 titik',
+                  ),
                 ),
               ),
               StaggerItem(
@@ -278,7 +288,54 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
                         style: theme.textTheme.bodySmall,
                       ),
                       const SizedBox(height: 14),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: HavColors.sage.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          children: [
+                            for (final row in const [
+                              [0, 1],
+                              [3, 2],
+                            ])
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  for (final i in row)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      child: CircleAvatar(
+                                        backgroundColor:
+                                            (_locatingCorner ??
+                                                    _activeCorner) ==
+                                                i
+                                            ? HavColors.ink
+                                            : ready[i]
+                                            ? HavColors.positiveInk
+                                            : HavColors.surface,
+                                        foregroundColor:
+                                            (_locatingCorner ??
+                                                        _activeCorner) ==
+                                                    i ||
+                                                ready[i]
+                                            ? HavColors.surface
+                                            : HavColors.ink,
+                                        child: Text('${i + 1}'),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
                       for (var i = 0; i < 4; i++) ...[
+                        if (_accuracy[i] != null)
+                          Text('Akurasi GPS ±${_accuracy[i]!.round()} m'),
                         if (i > 0) const Divider(height: 24),
                         Row(
                           children: [
@@ -331,6 +388,7 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
                             Expanded(
                               child: TextField(
                                 controller: _lat[i],
+                                onTap: () => setState(() => _activeCorner = i),
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                       decimal: true,
@@ -346,6 +404,7 @@ class _VenueEditScreenState extends ConsumerState<VenueEditScreen> {
                             Expanded(
                               child: TextField(
                                 controller: _lon[i],
+                                onTap: () => setState(() => _activeCorner = i),
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                       decimal: true,

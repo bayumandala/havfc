@@ -18,6 +18,8 @@ import '../../domain/services/pitch_calibrator.dart';
 import '../../providers.dart';
 import 'pitch_painters.dart';
 
+enum RecapStyle { signature, night, photo, transparent }
+
 const _canvasSize = Size(1080, 1920);
 const _sage = HavColors.sage;
 const _muted = Color(0xFFA8B5AD);
@@ -47,7 +49,18 @@ class _MatchRecapExportScreenState
     extends ConsumerState<MatchRecapExportScreen> {
   final _titleController = TextEditingController(text: 'MATCH\nRECAP');
   bool _vignette = true;
-  bool _withPhoto = false;
+  RecapStyle _style = RecapStyle.signature;
+  bool get _withPhoto => _style == RecapStyle.photo;
+  bool _score = true, _hr = true, _venue = true, _feed = false;
+  Size get _size => _feed ? const Size(1080, 1350) : _canvasSize;
+  @override
+  void initState() {
+    super.initState();
+    _titleController.text = widget.match.title.isEmpty
+        ? 'Match Recap'
+        : widget.match.title;
+  }
+
   bool _saving = false;
   PitchDisplayMode _pitchMode = PitchDisplayMode.heatmap;
   ui.Image? _photo;
@@ -78,7 +91,7 @@ class _MatchRecapExportScreenState
       setState(() {
         _photo?.dispose();
         _photo = image;
-        _withPhoto = true;
+        _style = RecapStyle.photo;
       });
     } catch (_) {
       if (!mounted) return;
@@ -90,14 +103,7 @@ class _MatchRecapExportScreenState
     }
   }
 
-  MatchRecapPainter _painter(PitchDisplayData? pitch) {
-    final hasMatchData =
-        widget.metrics != null ||
-        widget.cache != null ||
-        widget.match.totalDistanceM > 0 ||
-        widget.match.topSpeedKmh > 0 ||
-        widget.match.sprintCount > 0 ||
-        widget.match.avgHr != null;
+  MatchRecapPainter _painter(PitchDisplayData? pitch, {RecapStyle? template}) {
     final dimensions = PitchCalibrator.dimensionsForVenue(widget.venue);
     final aspectRatio = dimensions == null
         ? defaultPitchAspectRatio
@@ -109,21 +115,19 @@ class _MatchRecapExportScreenState
         'en_US',
       ).format(widget.match.playedAt.toLocal()),
       vignette: _vignette,
-      photo: _withPhoto ? _photo : null,
+      photo: (template ?? _style) == RecapStyle.photo ? _photo : null,
       durationMinutes: widget.match.durationSec / 60,
-      distanceKm: hasMatchData
-          ? (widget.metrics?.totalDistanceM ?? widget.match.totalDistanceM) /
-                1000
-          : 8.4,
-      topSpeed: hasMatchData
-          ? (widget.metrics?.topSpeedKmh ?? widget.match.topSpeedKmh)
-          : 28.6,
-      avgHr: hasMatchData
-          ? widget.metrics?.avgHr ?? widget.match.avgHr?.toDouble()
-          : 158,
-      sprints: hasMatchData
-          ? (widget.metrics?.sprintCount ?? widget.match.sprintCount)
-          : 24,
+      style: template ?? _style,
+      score: _score && widget.match.hasScore ? widget.match.scoreLabel : null,
+      venue: _venue ? widget.venue?.name : null,
+      distanceKm:
+          (widget.metrics?.totalDistanceM ?? widget.match.totalDistanceM) /
+          1000,
+      topSpeed: widget.metrics?.topSpeedKmh ?? widget.match.topSpeedKmh,
+      avgHr: _hr
+          ? (widget.metrics?.avgHr ?? widget.match.avgHr?.toDouble())
+          : null,
+      sprints: widget.metrics?.sprintCount ?? widget.match.sprintCount,
       pitch: pitch,
       pitchMode: _pitchMode,
       pitchAspectRatio: aspectRatio,
@@ -133,21 +137,30 @@ class _MatchRecapExportScreenState
   Future<Uint8List> _renderPng(MatchRecapPainter painter) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    painter.paint(canvas, _canvasSize);
+    painter.paint(canvas, _size);
     final picture = recorder.endRecording();
-    final image = await picture.toImage(1080, 1920);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    picture.dispose();
+    ui.Image? image;
+    ByteData? data;
+    try {
+      image = await picture.toImage(1080, _size.height.toInt());
+      data = await image.toByteData(format: ui.ImageByteFormat.png);
+    } finally {
+      image?.dispose();
+      picture.dispose();
+    }
     if (data == null) throw StateError('Gagal membuat data PNG.');
     return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
   }
 
-  Future<void> _savePng(MatchRecapPainter painter) async {
+  Future<void> _savePng(MatchRecapPainter painter, {bool share = false}) async {
     if (_saving) return;
     setState(() => _saving = true);
     try {
       final png = await _renderPng(painter);
+      if (share) {
+        if (mounted) await RecapShare.send(png);
+        return;
+      }
       await Gal.putImageBytes(png, name: 'havfc-match-recap');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -173,8 +186,9 @@ class _MatchRecapExportScreenState
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Gagal menyimpan PNG: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PNG belum dapat diproses. Coba lagi.')),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -186,7 +200,14 @@ class _MatchRecapExportScreenState
     final venue = widget.venue;
     final pitch = cache == null || venue == null
         ? null
-        : ref.watch(pitchDisplayProvider((cache: cache, venue: venue)));
+        : ref.watch(
+            periodPitchProvider((
+              cache: cache,
+              venue: venue,
+              match: widget.match,
+              period: PitchPeriod.all,
+            )),
+          );
     final painter = _painter(pitch);
     return Scaffold(
       appBar: AppBar(title: const Text('Match Recap')),
@@ -207,37 +228,92 @@ class _MatchRecapExportScreenState
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 8),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Shading vignette'),
-              subtitle: const Text('Gradasi gelap di bagian atas dan bawah'),
-              value: _vignette,
-              onChanged: (value) => setState(() => _vignette = value),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final item in RecapStyle.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        showCheckmark: false,
+                        selected: item == _style,
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (item == RecapStyle.photo && _photo == null)
+                              const Icon(Icons.photo_outlined)
+                            else
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(3),
+                                child: SizedBox(
+                                  width: 28,
+                                  height: 28 / _size.aspectRatio,
+                                  child: CustomPaint(
+                                    painter: _painter(pitch, template: item),
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(width: 8),
+                            Text(switch (item) {
+                              RecapStyle.signature => 'Signature',
+                              RecapStyle.night => 'Night Match',
+                              RecapStyle.photo => 'Foto',
+                              RecapStyle.transparent => 'Transparan',
+                            }),
+                          ],
+                        ),
+                        onSelected: _saving
+                            ? null
+                            : (_) async {
+                                if (item == RecapStyle.photo &&
+                                    _photo == null) {
+                                  await _pickPhoto();
+                                } else {
+                                  setState(() => _style = item);
+                                }
+                              },
+                      ),
+                    ),
+                ],
+              ),
             ),
             SegmentedButton<bool>(
               segments: const [
-                ButtonSegment(
-                  value: false,
-                  icon: Icon(Icons.layers_outlined),
-                  label: Text('Transparent PNG'),
-                ),
-                ButtonSegment(
-                  value: true,
-                  icon: Icon(Icons.image_outlined),
-                  label: Text('With Photo'),
-                ),
+                ButtonSegment(value: false, label: Text('Story 9:16')),
+                ButtonSegment(value: true, label: Text('Feed 4:5')),
               ],
-              selected: {_withPhoto},
-              onSelectionChanged: (selection) async {
-                final usePhoto = selection.first;
-                if (!usePhoto) {
-                  setState(() => _withPhoto = false);
-                } else if (_photo == null) {
-                  await _pickPhoto();
-                } else {
-                  setState(() => _withPhoto = true);
-                }
-              },
+              selected: {_feed},
+              onSelectionChanged: (v) => setState(() => _feed = v.single),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                if (widget.match.hasScore)
+                  FilterChip(
+                    label: const Text('Skor'),
+                    selected: _score,
+                    onSelected: (v) => setState(() => _score = v),
+                  ),
+                if (widget.match.avgHr != null || widget.metrics?.avgHr != null)
+                  FilterChip(
+                    label: const Text('HR'),
+                    selected: _hr,
+                    onSelected: (v) => setState(() => _hr = v),
+                  ),
+                if (venue != null)
+                  FilterChip(
+                    label: const Text('Lapangan'),
+                    selected: _venue,
+                    onSelected: (v) => setState(() => _venue = v),
+                  ),
+                if (_withPhoto || _style == RecapStyle.transparent)
+                  FilterChip(
+                    label: const Text('Vignette'),
+                    selected: _vignette,
+                    onSelected: (v) => setState(() => _vignette = v),
+                  ),
+              ],
             ),
             if (_withPhoto) ...[
               const SizedBox(height: 6),
@@ -272,14 +348,20 @@ class _MatchRecapExportScreenState
                     MediaQuery.sizeOf(context).height * 0.48,
                   );
                   return SizedBox(
-                    width: height * 9 / 16,
-                    height: height,
+                    width: math.min(
+                      constraints.maxWidth,
+                      height * _size.aspectRatio,
+                    ),
+                    height: math.min(
+                      height,
+                      constraints.maxWidth / _size.aspectRatio,
+                    ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          if (!_withPhoto)
+                          if (_style == RecapStyle.transparent)
                             const CustomPaint(painter: _CheckerboardPainter()),
                           CustomPaint(painter: painter),
                         ],
@@ -299,11 +381,19 @@ class _MatchRecapExportScreenState
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.download_rounded),
-              label: Text(_saving ? 'Menyimpan PNG…' : 'Save PNG to Gallery'),
+              label: Text(_saving ? 'Menyimpan PNG…' : 'Simpan ke galeri'),
             ),
             const SizedBox(height: 8),
+            if (RecapShare.supported)
+              OutlinedButton.icon(
+                onPressed: _saving
+                    ? null
+                    : () => _savePng(painter, share: true),
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('Bagikan PNG'),
+              ),
             Text(
-              'PNG • 1080 × 1920 px • ${_withPhoto ? 'dengan foto' : 'alpha transparan'}',
+              'PNG • 1080 × ${_size.height.toInt()} px',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -339,6 +429,8 @@ class _CheckerboardPainter extends CustomPainter {
 }
 
 class MatchRecapPainter extends CustomPainter {
+  final RecapStyle style;
+  final String? score, venue;
   final String title;
   final String startDateLabel;
   final bool vignette;
@@ -353,6 +445,9 @@ class MatchRecapPainter extends CustomPainter {
   final double pitchAspectRatio;
 
   const MatchRecapPainter({
+    this.style = RecapStyle.transparent,
+    this.score,
+    this.venue,
     required this.title,
     required this.startDateLabel,
     required this.vignette,
@@ -370,57 +465,152 @@ class MatchRecapPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.scale(
-      size.width / _canvasSize.width,
-      size.height / _canvasSize.height,
+    canvas.clipRect(Offset.zero & size);
+    final scale = size.width / 1080;
+    canvas.scale(scale);
+    final height = size.height / scale;
+    if (style == RecapStyle.signature || style == RecapStyle.night) {
+      canvas.drawColor(
+        style == RecapStyle.signature ? HavColors.background : HavColors.ink,
+        BlendMode.src,
+      );
+      _poster(canvas, height);
+      canvas.restore();
+      return;
+    }
+    if (photo != null) _drawPhoto(canvas, photo!, height);
+    if (vignette) {
+      final bounds = Rect.fromLTWH(0, 0, 1080, height);
+      canvas.drawRect(
+        bounds,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              HavColors.ink.withValues(alpha: 0.85),
+              Colors.transparent,
+              HavColors.ink.withValues(alpha: 0.94),
+            ],
+          ).createShader(bounds),
+      );
+    }
+    _text(
+      canvas,
+      'Havfc',
+      const Offset(66, 54),
+      size: 48,
+      weight: FontWeight.w800,
     );
-    if (photo != null) _drawPhoto(canvas, photo!);
-    if (vignette) _drawVignette(canvas);
     _drawHeading(canvas);
+    if (score != null) {
+      _text(
+        canvas,
+        score!,
+        const Offset(650, 466),
+        size: 84,
+        weight: FontWeight.w800,
+      );
+    }
+    if (venue != null) _text(canvas, venue!, const Offset(68, 590), size: 35);
+    canvas.translate(0, height - 1920);
+    if (height < 1600) canvas.translate(0, 90);
     _drawPitchCard(canvas);
     _drawStats(canvas);
     canvas.restore();
   }
 
-  void _drawPhoto(Canvas canvas, ui.Image image) {
+  void _poster(Canvas canvas, double h) {
+    final ink = style == RecapStyle.signature
+        ? HavColors.ink
+        : HavColors.background;
+    final accent = style == RecapStyle.signature
+        ? HavColors.positiveInk
+        : HavColors.sage;
+    void centered(
+      String text,
+      double y,
+      double size, {
+      Color? color,
+      double x = 540,
+      double width = 940,
+    }) {
+      final painter = _textPainter(
+        text.replaceAll('\n', ' '),
+        size: size,
+        weight: FontWeight.w700,
+        maxWidth: width,
+        color: color ?? ink,
+        tabularFigures: true,
+      );
+      painter.paint(
+        canvas,
+        Offset(x - painter.width / 2, y - painter.height / 2),
+      );
+    }
+
+    centered('Havfc', h * 0.06, 48, color: accent);
+    centered(title, h * 0.13, 66);
+    centered([startDateLabel, ?venue].join(' · '), h * 0.19, 32);
+    centered(score ?? '${durationMinutes.round()} min', h * 0.27, 100);
+    final data = pitch;
+    if (data != null && data.insidePoints.isNotEmpty) {
+      final rect = Rect.fromLTWH(56, h * 0.35, 968, h * 0.39);
+      final field = Alignment.center.inscribe(
+        applyBoxFit(
+          BoxFit.contain,
+          Size(pitchAspectRatio, 1),
+          rect.size,
+        ).destination,
+        rect,
+      );
+      canvas.save();
+      canvas.translate(field.left, field.top);
+      canvas.clipRRect(
+        RRect.fromRectAndRadius(
+          Offset.zero & field.size,
+          const Radius.circular(20),
+        ),
+      );
+      pitchMode.painter(data).paint(canvas, field.size);
+      canvas.restore();
+    } else {
+      centered(distanceKm.toStringAsFixed(2), h * 0.51, 172);
+      centered('kilometer', h * 0.61, 44, color: accent);
+    }
+    final metrics = [
+      if (data != null && data.insidePoints.isNotEmpty)
+        ('Jarak', '${distanceKm.toStringAsFixed(2)} km'),
+      ('Top Speed', '${topSpeed.toStringAsFixed(1)} km/h'),
+      ('Sprint', '$sprints'),
+      if (avgHr != null) ('Avg HR', '${avgHr!.round()} bpm'),
+    ];
+    final width = 1000 / metrics.length;
+    for (var i = 0; i < metrics.length; i++) {
+      final x = 40 + width * (i + 0.5);
+      centered(metrics[i].$2, h * 0.84, 40, x: x, width: width);
+      centered(metrics[i].$1, h * 0.89, 30, color: accent, x: x, width: width);
+    }
+    if (score != null) centered('${durationMinutes.round()} min', h * 0.95, 28);
+  }
+
+  void _drawPhoto(Canvas canvas, ui.Image image, double canvasHeight) {
     final source = Rect.fromLTWH(
       0,
       0,
       image.width.toDouble(),
       image.height.toDouble(),
     );
-    final scale = math.max(1080 / image.width, 1920 / image.height);
+    final scale = math.max(1080 / image.width, canvasHeight / image.height);
     final width = image.width * scale;
     final height = image.height * scale;
     final destination = Rect.fromLTWH(
       (1080 - width) / 2,
-      (1920 - height) / 2,
+      (canvasHeight - height) / 2,
       width,
       height,
     );
     canvas.drawImageRect(image, source, destination, Paint());
-  }
-
-  void _drawVignette(Canvas canvas) {
-    canvas.drawRect(
-      const Rect.fromLTWH(0, 0, 1080, 680),
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xCC080E16), Color(0x00080E16)],
-          stops: [0, 1],
-        ).createShader(const Rect.fromLTWH(0, 0, 1080, 680)),
-    );
-    canvas.drawRect(
-      const Rect.fromLTWH(0, 1056, 1080, 864),
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x00080E16), Color(0xE6080E16)],
-        ).createShader(const Rect.fromLTWH(0, 1056, 1080, 864)),
-    );
   }
 
   void _drawHeading(Canvas canvas) {
@@ -428,7 +618,7 @@ class MatchRecapPainter extends CustomPainter {
         .toUpperCase()
         .split(RegExp(r'\s*\n\s*|\s+'))
         .where((line) => line.isNotEmpty)
-        .take(3)
+        .take(2)
         .toList();
     for (var i = 0; i < lines.length; i++) {
       _text(
@@ -583,9 +773,9 @@ class MatchRecapPainter extends CustomPainter {
     _drawMetric(
       canvas,
       const Rect.fromLTRB(left, midY, midX - 18, bottom),
-      avgHr?.round().toString() ?? '—',
-      'BPM',
-      'AVG HR',
+      avgHr?.round().toString() ?? durationMinutes.round().toString(),
+      avgHr == null ? 'MIN' : 'BPM',
+      avgHr == null ? 'DURATION' : 'AVG HR',
     );
     _drawMetric(
       canvas,
@@ -751,6 +941,9 @@ class MatchRecapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(MatchRecapPainter oldDelegate) =>
+      oldDelegate.score != score ||
+      oldDelegate.venue != venue ||
+      oldDelegate.style != style ||
       oldDelegate.title != title ||
       oldDelegate.startDateLabel != startDateLabel ||
       oldDelegate.vignette != vignette ||

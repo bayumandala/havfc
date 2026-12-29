@@ -47,3 +47,34 @@ class SettingsNotifier extends Notifier<AppSettings> {
 final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(
   SettingsNotifier.new,
 );
+
+class JournalPreferences
+    extends Notifier<({bool dark, Set<String> favorites})> {
+  @override
+  ({bool dark, Set<String> favorites}) build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    return (
+      dark: prefs.getBool('charcoal') ?? false,
+      favorites: (prefs.getStringList('favorite_venues') ?? []).toSet(),
+    );
+  }
+
+  void setDark(bool dark) {
+    state = (dark: dark, favorites: state.favorites);
+    ref.read(sharedPreferencesProvider).setBool('charcoal', dark);
+  }
+
+  void toggle(String key) {
+    final favorites = {...state.favorites};
+    if (!favorites.add(key)) favorites.remove(key);
+    state = (dark: state.dark, favorites: favorites);
+    ref
+        .read(sharedPreferencesProvider)
+        .setStringList('favorite_venues', favorites.toList());
+  }
+}
+
+final journalProvider =
+    NotifierProvider<JournalPreferences, ({bool dark, Set<String> favorites})>(
+      JournalPreferences.new,
+    );

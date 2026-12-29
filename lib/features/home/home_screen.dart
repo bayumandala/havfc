@@ -30,7 +30,8 @@ const _fullMonths = [
 ];
 
 class HomeScreen extends ConsumerStatefulWidget {
-  const HomeScreen({super.key});
+  final ValueChanged<int>? onTab;
+  const HomeScreen({super.key, this.onTab});
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -41,11 +42,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final account = widget.onTab == null
+        ? null
+        : ref.watch(accountProvider).value;
+    final syncing =
+        widget.onTab != null && ref.watch(syncControllerProvider).isLoading;
     final matchesAsync = ref.watch(matchesProvider);
     final venues = ref.watch(venuesProvider).value ?? const <Venue>[];
 
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          if (widget.onTab != null)
+            IconButton(
+              tooltip: 'Profil',
+              onPressed: () => widget.onTab!(3),
+              icon: Badge(
+                isLabelVisible: syncing,
+                backgroundColor: HavColors.sage,
+                child: CircleAvatar(
+                  radius: 17,
+                  backgroundColor: HavColors.sage.withValues(alpha: 0.22),
+                  foregroundImage: account?.avatarUrl == null
+                      ? null
+                      : NetworkImage(account!.avatarUrl!),
+                  child: Icon(
+                    Icons.person_outline_rounded,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(width: 8),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(
@@ -88,12 +117,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       body: _HomeBody(
         child: matchesAsync.when(
-          loading: () => const Center(
-            child: CircularProgressIndicator(color: HavColors.ink),
-          ),
+          loading: () => const HavSkeleton(),
           error: (e, _) => HavErrorState(
             title: 'Gagal memuat data pertandingan.',
-            detail: '$e',
+            detail: 'Muat ulang untuk mencoba lagi.',
             onRetry: () => ref.invalidate(matchesProvider),
           ),
           data: (matches) {
@@ -128,6 +155,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               HomeSummaryScope.all || HomeSummaryScope.auto => matches,
             };
             final summaryStats = HomeSummaryStats.fromMatches(scopedMatches);
+            final previous = HomeSummaryStats.fromMatches(
+              matches.where((m) {
+                final date = m.playedAt.toLocal();
+                final last = DateTime(now.year, now.month - 1);
+                return switch (effectiveScope) {
+                  HomeSummaryScope.month =>
+                    date.month == last.month && date.year == last.year,
+                  HomeSummaryScope.year => date.year == now.year - 1,
+                  _ => false,
+                };
+              }).toList(),
+            );
             final allStats = HomeSummaryStats.fromMatches(matches);
             final trend = matches.take(8).toList().reversed.toList();
             final venueById = {for (final v in venues) v.id: v};
@@ -146,7 +185,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     index: 0,
                     child: HomeHeroBanner(
                       allStats: allStats,
-                      greeting: _greetingForHour(now.hour),
+                      greeting: [
+                        _greetingForHour(now.hour),
+                        if (account?.displayName?.trim().isNotEmpty == true)
+                          account!.displayName!.trim().split(' ').first,
+                      ].join(', '),
                       onImport: () => _openImport(context),
                     ),
                   ),
@@ -189,9 +232,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         },
                       ),
                     ),
-                    const SizedBox(height: 26),
+                    if (previous.totalDistanceM > 0 && summaryStats.count > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Jarak ${(100 * (summaryStats.totalDistanceM / previous.totalDistanceM - 1)).toStringAsFixed(1)}% dibanding ${effectiveScope == HomeSummaryScope.month ? 'bulan' : 'tahun'} lalu',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    const SizedBox(height: 24),
 
-                    // Pertandingan Terakhir card — preserved as requested.
                     const StaggerItem(
                       index: 3,
                       child: SectionHeader('Pertandingan Terakhir'),
@@ -199,23 +249,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     StaggerItem(
                       index: 4,
                       child: MatchTile(
+                        featured: true,
                         match: matches.first,
                         venueName: matches.first.venueId == null
                             ? null
                             : venueById[matches.first.venueId]?.name,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                MatchDetailScreen(matchId: matches.first.id),
-                          ),
-                        ),
+                        onTap: () {
+                          final latest = matches.first;
+                          final cache = ref
+                              .read(thumbnailProvider(latest))
+                              .value;
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => MatchDetailScreen(
+                                matchId: latest.id,
+                                initialCache: cache,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
-                    const SizedBox(height: 26),
+                    const SizedBox(height: 24),
 
                     const StaggerItem(
                       index: 5,
-                      child: SectionHeader('Tren Work Rate'),
+                      child: SectionHeader('Tren performa'),
                     ),
                     StaggerItem(
                       index: 6,
@@ -223,18 +282,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
 
                     if (previousMatches.isNotEmpty) ...[
-                      const SizedBox(height: 26),
+                      const SizedBox(height: 24),
                       StaggerItem(
                         index: 7,
                         child: SectionHeader(
                           'Riwayat Terbaru',
-                          trailing: HavCountPill('${matches.length} total'),
+                          trailing: widget.onTab == null
+                              ? null
+                              : TextButton(
+                                  onPressed: () => widget.onTab!(1),
+                                  child: const Text('Lihat semua'),
+                                ),
                         ),
                       ),
                       for (var i = 0; i < previousMatches.length; i++) ...[
                         StaggerItem(
                           index: 8 + i,
                           child: MatchTile(
+                            compact: true,
                             match: previousMatches[i],
                             venueName: previousMatches[i].venueId == null
                                 ? null

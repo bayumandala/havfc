@@ -1,18 +1,21 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'providers.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/widgets.dart';
 import 'features/shell/app_shell.dart';
 import 'features/splash/splash_screen.dart';
 
-class HavfcApp extends StatefulWidget {
+class HavfcApp extends ConsumerStatefulWidget {
   const HavfcApp({super.key});
 
   @override
-  State<HavfcApp> createState() => _HavfcAppState();
+  ConsumerState<HavfcApp> createState() => _HavfcAppState();
 }
 
-class _HavfcAppState extends State<HavfcApp> {
+class _HavfcAppState extends ConsumerState<HavfcApp> {
   bool _showSplash = true;
 
   @override
@@ -21,6 +24,10 @@ class _HavfcAppState extends State<HavfcApp> {
       title: 'Havfc',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
+      darkTheme: AppTheme.charcoal(),
+      themeMode: ref.watch(journalProvider.select((s) => s.dark))
+          ? ThemeMode.dark
+          : ThemeMode.light,
       navigatorObservers: [heroRouteObserver],
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 400),

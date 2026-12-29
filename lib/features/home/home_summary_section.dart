@@ -134,7 +134,7 @@ class HomeSummaryHeader extends StatelessWidget {
                   child: Text(
                     countLabel,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: HavColors.inkSecondary,
+                      color: theme.colorScheme.onSurfaceVariant,
                       fontFeatures: const [ui.FontFeature.tabularFigures()],
                     ),
                   ),
@@ -196,15 +196,18 @@ class _HingePeriodLabelState extends State<_HingePeriodLabel>
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    const style = TextStyle(
+    final style = TextStyle(
       fontFamily: 'Plus Jakarta Sans',
       fontSize: 19,
       fontWeight: FontWeight.w700,
-      color: HavColors.ink,
+      color: Theme.of(context).colorScheme.onSurface,
       letterSpacing: -0.4,
       height: 1.1,
     );
 
+    if (reduceMotion || MediaQuery.textScalerOf(context).scale(19) > 21) {
+      return Text(widget.text, style: style);
+    }
     return Semantics(
       container: true,
       label: widget.text,
@@ -264,7 +267,7 @@ class _HingePeriodLabelState extends State<_HingePeriodLabel>
   }
 }
 
-/// Underline tabs: three equal 46dp targets with a sliding ink indicator.
+/// Keep all three periods reachable with large system text.
 class _ScopeTabs extends StatelessWidget {
   final HomeSummaryScope scope;
   final ValueChanged<HomeSummaryScope> onChanged;
@@ -283,7 +286,7 @@ class _ScopeTabs extends StatelessWidget {
       container: true,
       label: 'Periode ringkasan',
       child: SizedBox(
-        height: 46,
+        height: MediaQuery.textScalerOf(context).scale(14) > 20 ? 72 : 48,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final segmentWidth = constraints.maxWidth / _tabs.length;
@@ -312,7 +315,7 @@ class _ScopeTabs extends StatelessWidget {
                     curve: Curves.easeOutCubic,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: HavColors.ink,
+                        color: HavColors.sage,
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -363,7 +366,9 @@ class _ScopeTab extends StatelessWidget {
               fontFamily: 'Inter',
               fontSize: 14,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? HavColors.ink : HavColors.inkSecondary,
+              color: selected
+                  ? Theme.of(context).colorScheme.onSurface
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
               height: 1,
             ),
             child: Text(label),
@@ -416,7 +421,6 @@ class HomeSummaryBento extends StatelessWidget {
                                 fontFamily: 'Inter',
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
-                                color: HavColors.inkSecondary,
                               ),
                             ),
                           ),
@@ -458,12 +462,11 @@ class HomeSummaryBento extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              'Avg Work Rate',
+                              'Work Rate',
                               style: TextStyle(
                                 fontFamily: 'Inter',
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
-                                color: HavColors.inkSecondary,
                               ),
                             ),
                           ),
@@ -515,7 +518,9 @@ class HomeSummaryBento extends StatelessWidget {
                       Text(
                         intensityLabel,
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: stats.avgWorkRateMpm >= _highIntensityMpm
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? HavColors.background
+                              : stats.avgWorkRateMpm >= _highIntensityMpm
                               ? HavColors.positiveInk
                               : HavColors.inkSecondary,
                           fontWeight: stats.avgWorkRateMpm >= _highIntensityMpm
@@ -547,7 +552,7 @@ class HomeSummaryBento extends StatelessWidget {
             ),
             HavStripMetric(
               icon: Icons.sports_soccer_rounded,
-              label: 'Match',
+              label: 'Laga',
               value: '${stats.count}',
             ),
           ],

@@ -29,8 +29,10 @@ class _EditMatchDialogState extends State<EditMatchDialog> {
     final m = widget.match;
     _title = TextEditingController(text: m.title);
     _position = TextEditingController(text: m.position);
-    _scoreFor = TextEditingController(text: '${m.scoreFor}');
-    _scoreAgainst = TextEditingController(text: '${m.scoreAgainst}');
+    _scoreFor = TextEditingController(text: m.hasScore ? '${m.scoreFor}' : '');
+    _scoreAgainst = TextEditingController(
+      text: m.hasScore ? '${m.scoreAgainst}' : '',
+    );
     _goals = TextEditingController(text: '${m.goals}');
     _assists = TextEditingController(text: '${m.assists}');
     _rating = TextEditingController(
@@ -54,7 +56,8 @@ class _EditMatchDialogState extends State<EditMatchDialog> {
   }
 
   void _save() {
-    int parse(TextEditingController c) => int.tryParse(c.text.trim()) ?? 0;
+    int parse(TextEditingController c) =>
+        (int.tryParse(c.text.trim()) ?? 0).clamp(0, 999).toInt();
     final ratingText = _rating.text.trim().replaceAll(',', '.');
     final parsedRating = ratingText.isEmpty
         ? null
@@ -66,6 +69,9 @@ class _EditMatchDialogState extends State<EditMatchDialog> {
             ? widget.match.title
             : _title.text.trim(),
         position: _position.text.trim(),
+        scoreRecorded:
+            _scoreFor.text.trim().isNotEmpty ||
+            _scoreAgainst.text.trim().isNotEmpty,
         scoreFor: parse(_scoreFor),
         scoreAgainst: parse(_scoreAgainst),
         goals: parse(_goals),
@@ -101,7 +107,10 @@ class _EditMatchDialogState extends State<EditMatchDialog> {
                   child: TextField(
                     controller: _scoreFor,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Skor tim'),
+                    decoration: const InputDecoration(
+                      labelText: 'Skor tim',
+                      hintText: '—',
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -109,7 +118,10 @@ class _EditMatchDialogState extends State<EditMatchDialog> {
                   child: TextField(
                     controller: _scoreAgainst,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Skor lawan'),
+                    decoration: const InputDecoration(
+                      labelText: 'Skor lawan',
+                      hintText: '—',
+                    ),
                   ),
                 ),
               ],

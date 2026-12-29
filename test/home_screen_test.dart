@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:havfc/core/theme/app_theme.dart';
 import 'package:havfc/data/local/database.dart';
 import 'package:havfc/features/home/home_screen.dart';
+import 'package:havfc/features/matches/matches_screen.dart';
+import 'package:havfc/features/match_detail/match_recap_export_screen.dart';
 import 'package:havfc/providers.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,6 +70,76 @@ Widget _pumpHome(List<Match> matches, {List<Venue> venues = const []}) {
 }
 
 void main() {
+  testWidgets(
+    'journal stays usable at 360dp with large text and reduced motion',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final games = [
+        for (var i = 0; i < 3; i++)
+          _match(
+            id: 'game$i',
+            title: 'Fun Football Senayan $i',
+            playedAt: DateTime.now(),
+            venueId: null,
+          ),
+      ];
+      for (final screen in [
+        const HomeScreen(),
+        const MatchesScreen(),
+        MatchRecapExportScreen(
+          match: games.first,
+          metrics: null,
+          cache: null,
+          venue: null,
+        ),
+      ]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              matchesProvider.overrideWith((ref) => Stream.value(games)),
+              venuesProvider.overrideWith(
+                (ref) => Stream.value(const <Venue>[]),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.charcoal(),
+              home: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(360, 800),
+                  textScaler: TextScaler.linear(1.6),
+                  disableAnimations: true,
+                ),
+                child: screen,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(screen.runtimeType), findsOneWidget);
+        final list = find.byType(ListView).first;
+        for (var i = 0; i < 4; i++) {
+          await tester.drag(list, const Offset(0, -440));
+          await tester.pumpAndSettle();
+          expect(find.byType(screen.runtimeType), findsOneWidget);
+        }
+      }
+    },
+  );
+  test('distinguishes an unrecorded result from a confirmed goalless draw', () {
+    final old = _match(
+      id: 'old',
+      title: 'Laga',
+      playedAt: DateTime(2026),
+      scoreFor: 0,
+      scoreAgainst: 0,
+    );
+    expect(old.hasScore, isFalse);
+    final confirmed = old.copyWith(metricsJson: '{"scoreRecorded":true}');
+    expect(confirmed.result, 'Seri');
+    expect(confirmed.scoreLabel, '0 – 0');
+  });
   testWidgets('renders empty state with onboarding guide and single hero CTA', (
     tester,
   ) async {
@@ -79,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Havfc'), findsOneWidget);
-    expect(find.text('Import File .FIT / .GPX'), findsOneWidget);
+    expect(find.text('Impor pertandingan'), findsOneWidget);
     expect(find.text('Cara Mulai'), findsOneWidget);
     expect(find.text('Pertandingan Terakhir'), findsNothing);
   });
@@ -122,9 +194,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('2 laga'), findsOneWidget);
-    expect(find.text('MENANG'), findsOneWidget);
-    expect(find.text('Pertandingan Terakhir'), findsOneWidget);
-    expect(find.text('Derby Sabtu'), findsOneWidget);
     // Toggle to current month shows explicit zero-state copy.
     await tester.tap(find.text('Bulan ini'));
     await tester.pumpAndSettle();
@@ -147,13 +216,21 @@ void main() {
     expect(find.bySemanticsLabel('Semua waktu'), findsOneWidget);
     expect(find.text('2 laga'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.text('Derby Sabtu'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('MENANG'), findsOneWidget);
+    expect(find.text('Pertandingan Terakhir'), findsOneWidget);
+    expect(find.text('Derby Sabtu'), findsOneWidget);
     // Scroll down to verify trend chart and previous match history.
     await tester.scrollUntilVisible(
-      find.text('Tren Work Rate'),
+      find.text('Tren performa'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Tren Work Rate'), findsOneWidget);
+    expect(find.text('Tren performa'), findsOneWidget);
     expect(find.text('+12.2'), findsOneWidget);
 
     await tester.scrollUntilVisible(

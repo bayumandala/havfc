@@ -15,7 +15,7 @@ class BouncyTap extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
-    this.pressedScale = 0.94,
+    this.pressedScale = 0.985,
   });
 
   @override
@@ -43,7 +43,7 @@ class _BouncyTapState extends State<BouncyTap> {
       onPointerCancel: (_) => setState(() => _isPressed = false),
       child: AnimatedScale(
         scale: reduceMotion || !_isPressed ? 1.0 : widget.pressedScale,
-        duration: const Duration(milliseconds: 170),
+        duration: const Duration(milliseconds: 100),
         curve: Curves.easeOutBack,
         child: child,
       ),

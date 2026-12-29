@@ -25,7 +25,12 @@ import 'replay_tab.dart';
 class MatchDetailScreen extends ConsumerStatefulWidget {
   final String matchId;
 
-  const MatchDetailScreen({super.key, required this.matchId});
+  final TrackCache? initialCache;
+  const MatchDetailScreen({
+    super.key,
+    required this.matchId,
+    this.initialCache,
+  });
 
   @override
   ConsumerState<MatchDetailScreen> createState() => _MatchDetailScreenState();
@@ -40,7 +45,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _loadCache();
+    _cache = widget.initialCache;
+    _cacheLoaded = _cache != null;
+    if (!_cacheLoaded) _loadCache();
   }
 
   Future<void> _loadCache() async {
@@ -331,15 +338,28 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final matches = ref.watch(matchesProvider).value;
+    final history = ref.watch(matchesProvider);
+    final matches = history.value;
     final venues = ref.watch(venuesProvider).value ?? const <Venue>[];
     final match = _findMatch(matches);
 
     if (match == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: const Center(
-          child: CircularProgressIndicator(color: HavColors.ink),
+        body: SafeArea(
+          child: history.hasError
+              ? HavErrorState(
+                  title: 'Gagal memuat laga',
+                  detail: 'Coba muat ulang riwayat.',
+                  onRetry: () => ref.invalidate(matchesProvider),
+                )
+              : history.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : const EmptyState(
+                  icon: Icons.sports_soccer_outlined,
+                  title: 'Laga tidak ditemukan',
+                  message: 'Periksa riwayat pertandingan akun aktif.',
+                ),
         ),
       );
     }
@@ -354,157 +374,207 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     return DefaultTabController(
       length: 3,
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            match.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Export Match Recap',
-              icon: const Icon(Icons.download_for_offline_outlined),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => MatchRecapExportScreen(
-                    match: match,
-                    metrics: metrics,
-                    cache: _cache,
-                    venue: venue,
-                  ),
-                ),
+        body: NestedScrollView(
+          headerSliverBuilder: (context, scrolled) => [
+            SliverAppBar(
+              pinned: true,
+              floating: true,
+              forceElevated: scrolled,
+              expandedHeight: kToolbarHeight + kMinInteractiveDimension + 50,
+              title: Text(
+                match.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-            ),
-            IconButton(
-              tooltip: 'Atur venue',
-              icon: const Icon(Icons.stadium_outlined),
-              onPressed: () => _assignVenue(match, venues),
-            ),
-            IconButton(
-              tooltip: 'Edit metadata',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () => _editMetadata(match),
-            ),
-            IconButton(
-              tooltip: 'Hapus match',
-              icon: const Icon(Icons.delete_outline_rounded),
-              onPressed: () => _deleteMatch(match),
-            ),
-          ],
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(kMinInteractiveDimension + 18),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: Container(
-                height: kMinInteractiveDimension + 8,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: HavColors.border.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(999),
+              actions: [
+                IconButton(
+                  tooltip: 'Bagikan rekap',
+                  icon: const Icon(Icons.ios_share_rounded),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => MatchRecapExportScreen(
+                        match: match,
+                        metrics: metrics,
+                        cache: _cache,
+                        venue: venue,
+                      ),
+                    ),
+                  ),
                 ),
-                child: TabBar(
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  labelColor: HavColors.ink,
-                  unselectedLabelColor: HavColors.inkSecondary,
-                  labelStyle: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  unselectedLabelStyle: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  indicator: BoxDecoration(
-                    color: HavColors.surface,
-                    borderRadius: BorderRadius.circular(999),
-                    boxShadow: [
-                      BoxShadow(
-                        color: HavColors.ink.withValues(alpha: 0.08),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  dividerColor: Colors.transparent,
-                  splashBorderRadius: BorderRadius.circular(999),
-                  tabs: const [
-                    Tab(
-                      height: kMinInteractiveDimension,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.dashboard_rounded, size: 16),
-                          SizedBox(width: 6),
-                          Text('Overview'),
-                        ],
-                      ),
-                    ),
-                    Tab(
-                      height: kMinInteractiveDimension,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.whatshot_rounded, size: 16),
-                          SizedBox(width: 6),
-                          Text('Heatmap'),
-                        ],
-                      ),
-                    ),
-                    Tab(
-                      height: kMinInteractiveDimension,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.play_circle_rounded, size: 16),
-                          SizedBox(width: 6),
-                          Text('2D Replay'),
-                        ],
-                      ),
-                    ),
+                IconButton(
+                  tooltip: 'Edit metadata',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _editMetadata(match),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Opsi laga',
+                  onSelected: (action) {
+                    switch (action) {
+                      case 'venue':
+                        _assignVenue(match, venues);
+                      case 'delete':
+                        _deleteMatch(match);
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'venue', child: Text('Atur lapangan')),
+                    PopupMenuItem(value: 'delete', child: Text('Hapus laga')),
                   ],
                 ),
+              ],
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(
+                  kMinInteractiveDimension + 18,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: Container(
+                    height: kMinInteractiveDimension + 8,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: HavColors.border.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      labelColor: HavColors.ink,
+                      unselectedLabelColor: HavColors.inkSecondary,
+                      labelStyle: const TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      unselectedLabelStyle: const TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      indicator: BoxDecoration(
+                        color: HavColors.surface,
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: [
+                          BoxShadow(
+                            color: HavColors.ink.withValues(alpha: 0.08),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      dividerColor: Colors.transparent,
+                      splashBorderRadius: BorderRadius.circular(999),
+                      tabs: const [
+                        Tab(
+                          height: kMinInteractiveDimension,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.dashboard_rounded, size: 16),
+                              SizedBox(width: 6),
+                              Text('Ringkasan'),
+                            ],
+                          ),
+                        ),
+                        Tab(
+                          height: kMinInteractiveDimension,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.whatshot_rounded, size: 16),
+                              SizedBox(width: 6),
+                              Text('Heatmap'),
+                            ],
+                          ),
+                        ),
+                        Tab(
+                          height: kMinInteractiveDimension,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.play_circle_rounded, size: 16),
+                              SizedBox(width: 6),
+                              Text('Replay'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-        body: SafeArea(
-          top: false,
-          child: HavPageBody(
-            child: TabBarView(
-              children: [
-                MatchOverviewTab(
-                  match: match,
-                  metrics: metrics,
-                  venueName: venue?.name,
-                  onEditSplit: () => _editSplit(match),
-                ),
-                if (_cacheFailed)
-                  _cacheError()
-                else
-                  MatchHeatmapTab(
+          ],
+          body: SafeArea(
+            top: false,
+            child: HavPageBody(
+              child: TabBarView(
+                children: [
+                  MatchOverviewTab(
+                    pitchPreview:
+                        _cache == null ||
+                            venue == null ||
+                            !_cache!.kde.any((v) => v > 0)
+                        ? null
+                        : Builder(
+                            builder: (context) => Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: InkWell(
+                                onTap: () =>
+                                    DefaultTabController.of(context)
+                                        .animateTo(1),
+                                child: Hero(
+                                  tag: 'pitch-${match.id}',
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: AspectRatio(
+                                      aspectRatio: dimensions == null
+                                          ? defaultPitchAspectRatio
+                                          : dimensions.lengthM /
+                                                dimensions.widthM,
+                                      child: CustomPaint(
+                                        painter: PitchHeatmapPainter(
+                                          grid: _cache!.kde,
+                                          cols: _cache!.kdeCols,
+                                          rows: _cache!.kdeRows,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                     match: match,
-                    venue: venue,
-                    cache: _cache,
-                    cacheLoaded: _cacheLoaded,
-                    onReloadCache: _loadCache,
+                    metrics: metrics,
+                    venueName: venue?.name,
+                    onEditSplit: () => _editSplit(match),
                   ),
-                if (_cacheFailed)
-                  _cacheError()
-                else
-                  MatchReplayTab(
-                    cache: _cache,
-                    cacheLoaded: _cacheLoaded,
-                    hasVenue: venue != null,
-                    direction: attackDirectionFromCode(match.attackDirection),
-                    aspectRatio: dimensions == null
-                        ? defaultPitchAspectRatio
-                        : dimensions.lengthM / dimensions.widthM,
-                  ),
-              ],
+                  if (_cacheFailed)
+                    _cacheError()
+                  else
+                    MatchHeatmapTab(
+                      match: match,
+                      venue: venue,
+                      cache: _cache,
+                      cacheLoaded: _cacheLoaded,
+                      onReloadCache: _loadCache,
+                    ),
+                  if (_cacheFailed)
+                    _cacheError()
+                  else
+                    MatchReplayTab(
+                      match: match,
+                      cache: _cache,
+                      cacheLoaded: _cacheLoaded,
+                      hasVenue: venue != null,
+                      direction: attackDirectionFromCode(match.attackDirection),
+                      aspectRatio: dimensions == null
+                          ? defaultPitchAspectRatio
+                          : dimensions.lengthM / dimensions.widthM,
+                    ),
+                ],
+              ),
             ),
           ),
         ),

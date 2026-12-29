@@ -19,6 +19,34 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.havlabs.havfc/share")
+            .setMethodCallHandler { call, result ->
+                try {
+                    val send = Intent(Intent.ACTION_SEND)
+                    when (val content = call.arguments) {
+                        is ByteArray -> {
+                            val folder = File(cacheDir, "recaps").apply { mkdirs() }
+                            folder.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86400000 }
+                                ?.forEach { it.delete() }
+                            val file = File.createTempFile("havfc-", ".png", folder)
+                            file.writeBytes(content)
+                            val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+                            send.type = "image/png"
+                            send.putExtra(Intent.EXTRA_STREAM, uri)
+                            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        is String -> {
+                            send.type = "text/plain"
+                            send.putExtra(Intent.EXTRA_TEXT, content)
+                        }
+                        else -> throw IllegalArgumentException("Unsupported recap")
+                    }
+                    startActivity(Intent.createChooser(send, "Bagikan rekap"))
+                    result.success(null)
+                } catch (error: Exception) {
+                    result.error("SHARE_FAILED", error.message, null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.havlabs.havfc/app_update")
             .setMethodCallHandler { call, result ->
                 if (call.method == "installApk") {
